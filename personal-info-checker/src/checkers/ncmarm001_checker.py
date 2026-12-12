@@ -37,7 +37,11 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
 
     save_path = os.path.join(
         save_dir,
-        f"{cfg.NCMARM001_REPORT_BASE}({cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX})_{prev_month}.xlsx",
+        cfg.finding_filename(
+            cfg.NCMARM001_REPORT_BASE,
+            cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX,
+            prev_month,
+        ),
     )
     run_and_save_check(
         df=df,

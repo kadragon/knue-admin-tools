@@ -149,3 +149,26 @@ class TestCollectCheckResults:
         _create_xlsx_header_only(tmp_path / fname)
         result = collect_check_results(str(tmp_path), PREV_MONTH)
         assert result.off_hours is False
+
+
+def test_finding_filenames_round_trip(tmp_path: Path) -> None:
+    """Preserve the two published layouts and distinguish identical suffixes."""
+    for base, suffix, expected in [
+        (
+            cfg.LOGIN_CHECK_REPORT_BASE,
+            cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX,
+            "[붙임2] 코러스 사용자 접근 기록(업무시간외)_202603.xlsx",
+        ),
+        (
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+            "[붙임3] 개인정보 접속 기록_202603(1000건이상조회).xlsx",
+        ),
+    ]:
+        filename = cfg.finding_filename(base, suffix, PREV_MONTH)
+        assert filename == expected
+        _create_xlsx_with_data(tmp_path / filename)
+
+    assert collect_check_results(str(tmp_path), PREV_MONTH) == CheckResults(
+        off_hours=True, high_volume_views=True
+    )

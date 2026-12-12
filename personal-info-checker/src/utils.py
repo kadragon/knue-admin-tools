@@ -501,6 +501,6 @@ def run_pipeline(
     """Run each CheckSpec against df and save non-empty results to save_dir."""
     for spec in checks:
         save_path = os.path.join(
-            save_dir, f"{report_base}({spec.suffix})_{prev_month}.xlsx"
+            save_dir, cfg.finding_filename(report_base, spec.suffix, prev_month)
         )
         run_and_save_check(df, spec.filter_fn, save_path, spec.description)
