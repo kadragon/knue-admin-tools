@@ -1,0 +1,45 @@
+files: ^personal-info-checker/
+
+repos:
+-   repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+    -   id: trailing-whitespace
+    -   id: end-of-file-fixer
+    -   id: check-yaml
+    -   id: check-added-large-files
+-   repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.41.0
+    hooks:
+    -   id: markdownlint
+        exclude: ^personal-info-checker/((docs|\.tasks|\.agents|\.spec)/|CLAUDE\.md$)
+-   repo: local
+    hooks:
+    -   id: ruff
+        name: Ruff
+        entry: uv run --directory personal-info-checker --locked --extra dev ruff check --fix --exit-non-zero-on-fix src
+        language: system
+        pass_filenames: false
+        types: [python]
+    -   id: ruff-format
+        name: Ruff format
+        entry: uv run --directory personal-info-checker --locked --extra dev ruff format src
+        language: system
+        pass_filenames: false
+        types: [python]
+    -   id: mypy
+        name: Mypy
+        entry: uv run --directory personal-info-checker --locked --extra dev mypy src
+        language: system
+        pass_filenames: false
+    -   id: bandit
+        name: Bandit
+        entry: uv run --directory personal-info-checker --locked --extra dev bandit -c pyproject.toml -r src
+        language: system
+        pass_filenames: false
+    -   id: pytest
+        name: pytest
+        entry: uv run --directory personal-info-checker --locked --extra dev python -m pytest
+        language: system
+        pass_filenames: false
+        args: [--cov=src, --cov-report=term-missing]
