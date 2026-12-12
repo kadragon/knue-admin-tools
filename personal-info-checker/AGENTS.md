@@ -16,14 +16,15 @@ Python CLI that analyzes KORUS access logs to detect personal data misuse
 
 ## Golden Principles
 
-Invariants enforced mechanically. Violations block commits or CI.
+Project rules and the checks that support them.
 
 1. **TDD: failing test first** — RED → GREEN → REFACTOR for every change.
    Reviewed at PR.
-2. **Quality gates green or no merge** — ruff + mypy + bandit + pytest
-   (≥80% line / ≥70% branch). See the root
-   [pre-commit configuration](../.pre-commit-config.yaml) and
-   [CI workflow](../.github/workflows/ci.yml).
+2. **Quality gates green or no merge** — the
+   [CI workflow](../.github/workflows/ci.yml) checks Ruff, mypy, pytest and the
+   harness. The [pre-commit configuration](../.pre-commit-config.yaml) also runs
+   Bandit and reports line coverage. Review the line and branch coverage
+   targets in `docs/eval-criteria.md` before merging.
 3. **Never log PII** — columns 사용자ID, IP주소, 다운로드사유 are PII.
    Mask or omit in logs. Bandit + PR review.
 4. **Checker contract** — every `src/checkers/*.py` exposes

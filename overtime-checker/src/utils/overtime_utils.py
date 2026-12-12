@@ -153,7 +153,7 @@ def officialDataMaker(
         overtime_value = ws.cell(row=i, column=overtime_col).value
         # 출근근무일수
         attendance_value = ws.cell(row=i, column=attendance_col).value
-
+        
         # 초과근무시간 파싱
         overtime_hours = 0
         if overtime_value:
@@ -172,7 +172,7 @@ def officialDataMaker(
                 attendance_days = int(attendance_value)
             except (ValueError, TypeError):
                 logging.warning(f"Could not parse attendance days value '{attendance_value}' for name '{name}'.")
-
+        
         data[name] = [overtime_hours, attendance_days]
 
     print("\n%s | %s | %s | %s" %

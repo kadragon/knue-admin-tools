@@ -41,7 +41,8 @@ echo -e "${CYAN}[2/5] Doc drift...${NC}"
 recent_py=""
 while IFS= read -r _line; do
     [[ -n "$_line" ]] && recent_py+="$_line"$'\n'
-done < <(git log --since="24 hours ago" --name-only --pretty=format: 2>/dev/null | grep '^src/checkers/.*\.py$' | sort -u) || true
+done < <(git log --relative --since="24 hours ago" --name-only --pretty=format: -- src/checkers 2>/dev/null |
+    grep '^src/checkers/.*\.py$' | sort -u) || true
 recent_py="${recent_py%$'\n'}"
 
 if [[ -n "$recent_py" ]]; then
