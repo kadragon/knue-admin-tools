@@ -6,7 +6,6 @@ and preparing specific Excel files to process.
 """
 
 import os
-import tempfile
 import unicodedata
 import zipfile
 from collections.abc import Callable
@@ -133,9 +132,19 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
     if not os.path.exists(month_dir):
         os.makedirs(month_dir, exist_ok=True)
         print(f"폴더 생성: {month_dir}")
-    if not os.listdir(month_dir):
+    if not any(
+        name.lower().endswith((".xlsx", ".zip", ".hwpx")) or name.startswith("run-")
+        for name in os.listdir(month_dir)
+    ):
         return month_dir
-    return tempfile.mkdtemp(prefix="run-", dir=month_dir)
+    index = 2
+    while True:
+        run_dir = os.path.join(month_dir, f"run-{index:03d}")
+        try:
+            os.mkdir(run_dir)
+            return run_dir
+        except FileExistsError:
+            index += 1
 
 
 def save_excel_with_autofit(df: pd.DataFrame, path: str) -> None:
@@ -274,7 +283,7 @@ def load_access_logs_cached(download_dir: str, file_prefix: str) -> pd.DataFrame
 
 
 def clear_access_log_cache() -> None:
-    """Clear the in-memory access log cache. Intended for test isolation."""
+    """Discard cached input frames between inspections."""
     _ACCESS_LOG_CACHE.clear()
 
 
