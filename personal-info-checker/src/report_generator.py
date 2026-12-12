@@ -30,7 +30,6 @@ class CheckResults:
     invalid_reason: bool = False
 
 
-# Maps CheckResults field names to (report_base, suffix) for file detection.
 _RESULT_FILE_MAP: dict[str, tuple[str, str]] = {
     "off_hours": (
         cfg.LOGIN_CHECK_REPORT_BASE,

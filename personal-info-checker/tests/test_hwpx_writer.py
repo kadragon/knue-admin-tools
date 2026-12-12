@@ -227,7 +227,6 @@ class TestOutputValidity:
 
 
 def test_login_finding_reaches_hwpx_without_marking_download(tmp_path, template_path):
-    # Both reports use the same suffix, but only the login checker emitted a file.
     run_pipeline(
         pd.DataFrame({"sample": [1]}),
         [CheckSpec(lambda frame: frame, cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX, "login")],

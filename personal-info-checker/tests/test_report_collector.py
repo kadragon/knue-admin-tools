@@ -152,7 +152,6 @@ class TestCollectCheckResults:
 
 
 def test_finding_filenames_round_trip(tmp_path: Path) -> None:
-    """Preserve the two published layouts and distinguish identical suffixes."""
     for base, suffix, expected in [
         (
             cfg.LOGIN_CHECK_REPORT_BASE,
