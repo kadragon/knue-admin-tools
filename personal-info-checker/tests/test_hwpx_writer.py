@@ -5,10 +5,13 @@ from __future__ import annotations
 import re
 import zipfile
 
+import pandas as pd
 import pytest
 
+from src import config as cfg
 from src.hwpx_writer import generate_hwpx_report
-from src.report_generator import CheckResults
+from src.report_generator import CheckResults, collect_check_results
+from src.utils import CheckSpec, run_pipeline
 
 # Template default values (must match _TEMPLATE_* constants in hwpx_writer.py)
 _TEMPLATE_DATE = "2026. 4. 1."
@@ -38,6 +41,7 @@ def template_path(tmp_path):
         zf.writestr("Contents/section0.xml", _SECTION0_XML.encode("utf-8"))
         zf.writestr("mimetype", b"application/hwpx+zip")
     return str(path)
+
 
 NORMAL = "☑정상 / □ 비정상"
 ABNORMAL = "□정상 / ☑ 비정상"
@@ -131,21 +135,27 @@ class TestNormalAbnormalCheckboxes:
         assert checkboxes[12] == NORMAL
 
     def test_high_volume_views_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(high_volume_views=True))
+        xml = _generate(
+            tmp_path, template_path, results=CheckResults(high_volume_views=True)
+        )
         checkboxes = _find_normal_abnormal(xml)
         for i in (12, 14):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
         assert checkboxes[13] == NORMAL
 
     def test_high_download_count_true_normal_abnormal(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(high_download_count=True))
+        xml = _generate(
+            tmp_path, template_path, results=CheckResults(high_download_count=True)
+        )
         checkboxes = _find_normal_abnormal(xml)
         for i in (13, 16):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
         assert checkboxes[12] == NORMAL
 
     def test_high_volume_saves_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(high_volume_saves=True))
+        xml = _generate(
+            tmp_path, template_path, results=CheckResults(high_volume_saves=True)
+        )
         checkboxes = _find_normal_abnormal(xml)
         assert checkboxes[15] == ABNORMAL
         assert checkboxes[14] == NORMAL
@@ -165,7 +175,9 @@ class TestYuMuCheckboxes:
             assert cb == MU_NOT_DETECTED, f"유/무 occurrence {i} should be 무"
 
     def test_high_download_count_true_yu_mu(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(high_download_count=True))
+        xml = _generate(
+            tmp_path, template_path, results=CheckResults(high_download_count=True)
+        )
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[0] == YU_DETECTED
         assert checkboxes[1] == MU_NOT_DETECTED
@@ -173,19 +185,25 @@ class TestYuMuCheckboxes:
         assert checkboxes[3] == MU_NOT_DETECTED
 
     def test_high_download_freq_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(high_download_freq=True))
+        xml = _generate(
+            tmp_path, template_path, results=CheckResults(high_download_freq=True)
+        )
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[1] == YU_DETECTED
         assert checkboxes[0] == MU_NOT_DETECTED
 
     def test_download_off_hours_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(download_off_hours=True))
+        xml = _generate(
+            tmp_path, template_path, results=CheckResults(download_off_hours=True)
+        )
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[2] == YU_DETECTED
         assert checkboxes[0] == MU_NOT_DETECTED
 
     def test_invalid_reason_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(invalid_reason=True))
+        xml = _generate(
+            tmp_path, template_path, results=CheckResults(invalid_reason=True)
+        )
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[3] == YU_DETECTED
         assert checkboxes[0] == MU_NOT_DETECTED
@@ -206,3 +224,17 @@ class TestOutputValidity:
             results=CheckResults(),
         )
         assert zipfile.is_zipfile(output)
+
+
+def test_login_finding_reaches_hwpx_without_marking_download(tmp_path, template_path):
+    run_pipeline(
+        pd.DataFrame({"sample": [1]}),
+        [CheckSpec(lambda frame: frame, cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX, "login")],
+        cfg.LOGIN_CHECK_REPORT_BASE,
+        str(tmp_path),
+        "202603",
+    )
+    results = collect_check_results(str(tmp_path), "202603")
+    xml = _generate(tmp_path, template_path, results=results)
+    assert _find_normal_abnormal(xml)[5:8] == [ABNORMAL] * 3
+    assert _find_yu_mu(xml) == [MU_NOT_DETECTED] * 4

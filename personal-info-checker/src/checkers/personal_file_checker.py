@@ -78,12 +78,13 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
     df_to_analyze = df
 
     # 필터 1: '인사마스터'(HR 마스터) 접근, 본인 접근 제외.
-    base_report_name = cfg.MERGED_PERSONAL_INFO_ACCESS_FILENAME_TEMPLATE.split(".")[
-        0
-    ].format(prev_month)
     save_path_master = os.path.join(
         save_dir,
-        f"{base_report_name}({cfg.PERSONAL_INFO_ACCESS_MASTER_SUFFIX}).xlsx",
+        cfg.finding_filename(
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_MASTER_SUFFIX,
+            prev_month,
+        ),
     )
     run_and_save_check(
         df=df_to_analyze,
@@ -95,7 +96,11 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
     # 필터 2: 대량의 기록을 조회하는 사용자.
     save_path_high_views = os.path.join(
         save_dir,
-        f"{base_report_name}({cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX}).xlsx",
+        cfg.finding_filename(
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+            prev_month,
+        ),
     )
     _extract_and_save_by_job(
         df_to_analyze,
@@ -108,7 +113,11 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
     # 필터 3: 대량의 기록을 저장하는 사용자.
     save_path_high_saves = os.path.join(
         save_dir,
-        f"{base_report_name}({cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX}).xlsx",
+        cfg.finding_filename(
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX,
+            prev_month,
+        ),
     )
     _extract_and_save_by_job(
         df_to_analyze,

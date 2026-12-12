@@ -45,7 +45,6 @@ COL_UNIQUE_SUBNET_COUNT = "고유서브넷수"
 # --- 개인정보 파일 접근 검사기 (personal_file_checker.py) ---
 PERSONAL_INFO_ACCESS_LOG_PREFIX = "개인정보 접속기록 조회_"
 PERSONAL_INFO_REPORT_BASE = "[붙임3] 개인정보 접속 기록"
-MERGED_PERSONAL_INFO_ACCESS_FILENAME_TEMPLATE = "[붙임3] 개인정보 접속 기록_{}.xlsx"
 PERSONAL_INFO_ACCESS_MASTER_SUFFIX = "인사마스터"
 PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX = "1000건이상조회"
 PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX = "100건이상저장"
@@ -114,3 +113,13 @@ class DownloadConfig:
     )
     off_hours_start: int = DOWNLOAD_OFF_HOURS_START
     off_hours_end: int = DOWNLOAD_OFF_HOURS_END
+
+
+def finding_filename(base: str, suffix: str, prev_month: str) -> str:
+    """Build the Excel filename used by both checkers and the HWPX collector.
+
+    Attachment 3 places the month before the finding category.
+    """
+    if base == PERSONAL_INFO_REPORT_BASE:
+        return f"{base}_{prev_month}({suffix}).xlsx"
+    return f"{base}({suffix})_{prev_month}.xlsx"
