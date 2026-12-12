@@ -177,7 +177,7 @@ def main() -> None:
         return
 
     prev_month_str = get_prev_month_yyyymm()
-    reports_save_dir = make_save_dir(base_save_dir)
+    reports_save_dir = make_save_dir(base_save_dir, prev_month_str)
     _run_inspection(download_dir, reports_save_dir, prev_month_str)
 
 

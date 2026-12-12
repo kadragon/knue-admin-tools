@@ -6,6 +6,7 @@ and preparing specific Excel files to process.
 """
 
 import os
+import tempfile
 import unicodedata
 import zipfile
 from collections.abc import Callable
@@ -126,40 +127,15 @@ def get_prev_month_yyyymm() -> str:
     return prev_month_date.strftime("%Y%m")
 
 
-def _ensure_dir(path: str) -> str:
-    """
-    Creates a directory if it doesn't exist and prints a message.
-
-    Parameters:
-        path (str): The directory path to ensure exists.
-
-    Returns:
-        str: The same path that was passed in.
-    """
-    if not os.path.exists(path):
-        os.makedirs(path, exist_ok=True)
-        print(f"폴더 생성: {path}")
-    return path
-
-
-def make_save_dir(base_save_dir: str) -> str:
-    """
-    Creates a subdirectory named after the previous month (YYYYMM) within
-    `base_save_dir`.
-    If the subdirectory already exists, no action is taken.
-
-    Parameters:
-        base_save_dir (str): The base directory where the new subdirectory
-        will be created.
-                             This path must be an existing directory.
-
-    Returns:
-        str: The full path to the created or existing subdirectory for the
-        previous month.
-    """
-    prev_month_str = get_prev_month_yyyymm()
-    save_dir = os.path.join(base_save_dir, prev_month_str)
-    return _ensure_dir(save_dir)
+def make_save_dir(base_save_dir: str, prev_month: str) -> str:
+    """Keep the first inspection in YYYYMM and isolate subsequent reports."""
+    month_dir = os.path.join(base_save_dir, prev_month)
+    if not os.path.exists(month_dir):
+        os.makedirs(month_dir, exist_ok=True)
+        print(f"폴더 생성: {month_dir}")
+    if not os.listdir(month_dir):
+        return month_dir
+    return tempfile.mkdtemp(prefix="run-", dir=month_dir)
 
 
 def save_excel_with_autofit(df: pd.DataFrame, path: str) -> None:
