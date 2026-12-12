@@ -1,0 +1,11 @@
+# Local settings and administrative input/output files
+.env
+.env.*
+!.env.example
+data/
+downloads/
+*.xls
+*.xlsx
+*.xlsm
+*.hwpx
+*.zip

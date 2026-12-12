@@ -1,0 +1,62 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  overtime-tests:
+    name: Overtime tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: overtime-checker
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Pytest
+        run: uv run --locked --python 3.12 pytest
+        env:
+          PYTHONPATH: src
+
+  personal-info-quality:
+    name: KORUS quality
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: personal-info-checker
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Ruff
+        run: uv run --locked --extra dev ruff check src
+
+      - name: Ruff format
+        run: uv run --locked --extra dev ruff format --check src
+
+      - name: Mypy
+        run: uv run --locked --extra dev mypy src
+
+      - name: Pytest
+        run: uv run --locked --extra dev pytest
+
+      - name: Validate harness
+        run: bash scripts/validate-harness.sh
