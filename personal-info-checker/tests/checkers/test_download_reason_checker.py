@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -258,7 +259,6 @@ class TestRunCheck:
             "src.checkers.download_reason_checker.filter_by_time_conditions",
             return_value=pd.DataFrame(),
         )
-        mocker.patch("src.checkers.download_reason_checker.save_excel_with_autofit")
         mocker.patch("src.checkers.download_reason_checker.run_pipeline")
 
         save_dir = temp_dir
@@ -276,13 +276,20 @@ class TestRunCheck:
         result = drc.run_check("download_dir", save_dir, "202309")
         assert result == 0
 
+    @pytest.mark.parametrize(
+        ("access_time", "expected"),
+        [
+            (datetime(2023, 9, 1, 9, 58), "[5분이내] 인사조회"),
+            (datetime(2023, 9, 1, 10, 2), ""),
+        ],
+    )
     def test_run_check_with_access_logs_enriches(
-        self, temp_dir, sample_download_df, mocker
+        self, temp_dir, sample_download_df, mocker, access_time, expected
     ):
         access_df = pd.DataFrame(
             {
                 cfg.COL_EMPLOYEE_ID: ["emp1"],
-                cfg.COL_ACCESS_TIME: [datetime(2023, 9, 1, 10, 2)],
+                cfg.COL_ACCESS_TIME: [access_time],
                 cfg.COL_PROGRAM_NAME: ["인사조회"],
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
@@ -298,11 +305,13 @@ class TestRunCheck:
             return_value=access_df,
         )
         mocker.patch("src.checkers.download_reason_checker.run_pipeline")
-        mocker.patch("src.checkers.download_reason_checker.save_excel_with_autofit")
 
         result = drc.run_check("download_dir", temp_dir, "202309")
 
         assert result == len(sample_download_df)
+        path = Path(temp_dir) / f"{cfg.DOWNLOAD_REASON_REPORT_BASE}_202309.xlsx"
+        saved = pd.read_excel(path, engine="openpyxl", keep_default_na=False)
+        assert saved.loc[0, cfg.COL_ACCESS_LOG_SUMMARY] == expected
 
     def test_run_check_without_access_logs_graceful(
         self, temp_dir, sample_download_df, mocker
@@ -319,7 +328,6 @@ class TestRunCheck:
             "src.checkers.download_reason_checker._load_access_logs",
             return_value=None,
         )
-        mocker.patch("src.checkers.download_reason_checker.save_excel_with_autofit")
         mocker.patch("src.checkers.download_reason_checker.run_pipeline")
 
         result = drc.run_check("download_dir", temp_dir, "202309")
@@ -649,7 +657,6 @@ class TestRunCheckErrorIsolation:
         mock_run_pipeline = mocker.patch(
             "src.checkers.download_reason_checker.run_pipeline"
         )
-        mocker.patch("src.checkers.download_reason_checker.save_excel_with_autofit")
 
         result = drc.run_check("download_dir", temp_dir, "202309")
 
