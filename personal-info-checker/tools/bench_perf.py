@@ -91,10 +91,10 @@ def bench_read(df: pd.DataFrame, tmp: str, store: dict[str, float]) -> None:
     path = os.path.join(tmp, "read_probe.xlsx")
     with timed("write fixture (openpyxl, one-time)", store):
         df.to_excel(path, index=False)
-    with timed("read pd.read_excel(openpyxl)  [current]", store):
-        pd.read_excel(path)
+    with timed("read pd.read_excel(openpyxl)", store):
+        pd.read_excel(path, engine="openpyxl")
     try:
-        with timed("read pd.read_excel(calamine)   [proposed]", store):
+        with timed("read pd.read_excel(calamine)", store):
             pd.read_excel(path, engine="calamine")
     except Exception as e:  # noqa: BLE001
         print(f"  calamine read FAILED: {e}")

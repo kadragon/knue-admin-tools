@@ -6,6 +6,7 @@ and preparing specific Excel files to process.
 """
 
 import os
+import tempfile
 import unicodedata
 import zipfile
 from collections.abc import Callable
@@ -159,16 +160,20 @@ def save_excel_with_autofit(df: pd.DataFrame, path: str) -> None:
         path (str): The full path (including filename) where the Excel file
         will be saved.
     """
-    # Style the in-memory workbook that to_excel builds, then save once.
-    # Avoids the previous write -> load_workbook (full reparse) -> save (2nd write)
-    # round-trip; output is byte-identical. See tools/bench_write_and_stress.py.
-    with pd.ExcelWriter(path, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False)
-        ws = writer.book.active
-        if ws is None:
-            print_error("활성 워크시트를 찾을 수 없어 서식을 적용할 수 없습니다.")
-            return
-        _apply_korus_style(ws)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(path) or ".") as tmp:
+        staged = os.path.join(tmp, "report.xlsx")
+        # ExcelWriter.__exit__ saves even when to_excel fails before creating a sheet.
+        with open(staged, "wb") as output:
+            writer = pd.ExcelWriter(output, engine="openpyxl")
+            df.to_excel(writer, index=False)
+            ws = writer.book.active
+            if ws is None:
+                raise ValueError(
+                    "활성 워크시트를 찾을 수 없어 서식을 적용할 수 없습니다."
+                )
+            _apply_korus_style(ws)
+            writer.close()
+        os.replace(staged, path)
 
 
 def style_excel_file(path: str) -> None:
@@ -227,14 +232,12 @@ def _merge_and_preprocess_files(
 
     # Standardize access time columns ("접근일시", "일시") to the standard name
     if cfg.COL_ALT_ACCESS_TIME_1 in merged_df.columns:
-        merged_df.rename(
-            columns={cfg.COL_ALT_ACCESS_TIME_1: cfg.COL_ACCESS_TIME},
-            inplace=True,
+        merged_df = merged_df.rename(
+            columns={cfg.COL_ALT_ACCESS_TIME_1: cfg.COL_ACCESS_TIME}
         )
     elif cfg.COL_ALT_ACCESS_TIME_2 in merged_df.columns:
-        merged_df.rename(
-            columns={cfg.COL_ALT_ACCESS_TIME_2: cfg.COL_ACCESS_TIME},
-            inplace=True,
+        merged_df = merged_df.rename(
+            columns={cfg.COL_ALT_ACCESS_TIME_2: cfg.COL_ACCESS_TIME}
         )
 
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
@@ -250,11 +253,10 @@ def _merge_and_preprocess_files(
             "경고: 입력 파일에 '교번'과 '신분번호' 컬럼이 모두 존재합니다. "
             "'교번'을 '교직원ID'로 우선 사용합니다."
         )
-        merged_df.rename(columns={"교번": cfg.COL_EMPLOYEE_ID}, inplace=True)
-    elif has_gyobeon:
-        merged_df.rename(columns={"교번": cfg.COL_EMPLOYEE_ID}, inplace=True)
+    if has_gyobeon:
+        merged_df = merged_df.rename(columns={"교번": cfg.COL_EMPLOYEE_ID})
     elif has_sinbun:
-        merged_df.rename(columns={"신분번호": cfg.COL_EMPLOYEE_ID}, inplace=True)
+        merged_df = merged_df.rename(columns={"신분번호": cfg.COL_EMPLOYEE_ID})
 
     return merged_df
 
@@ -428,7 +430,7 @@ def filter_by_time_conditions(
     if check_holidays_weekends:
         years = df_copy[time_col].dt.year.unique()
         kr_holidays = holidays.KR(years=years)  # type: ignore [attr-defined]
-        weekday = df_copy[time_col].dt.weekday
+        weekday = df_copy[time_col].dt.day_of_week
         date_only = df_copy[time_col].dt.date
 
         is_weekend = weekday >= 5  # Monday is 0, Sunday is 6

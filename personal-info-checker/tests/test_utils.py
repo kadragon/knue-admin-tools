@@ -63,7 +63,7 @@ class TestSaveExcelWithAutofit:
         utils.save_excel_with_autofit(sample_personal_access_df, path)
         assert os.path.exists(path)
         # Check if it's a valid Excel file by reading it back
-        df_read = pd.read_excel(path)
+        df_read = pd.read_excel(path, engine="openpyxl")
         pd.testing.assert_frame_equal(df_read, sample_personal_access_df)
 
     def test_save_excel_with_autofit_applies_korus_style(self, temp_dir):
@@ -166,16 +166,17 @@ class TestMergeAndPreprocessFiles:
         captured = capsys.readouterr()
         assert "오류 발생" in captured.out or len(captured.out) > 0
 
-    def test_merge_and_preprocess_files_alt_access_time_2(self, temp_dir):
-        """Test column renaming for '일시' column (line 148)."""
-        df = pd.DataFrame({"일시": ["2023-09-01 10:00:00"], "교번": ["12345"]})
+    @pytest.mark.parametrize("alias", ["접근일시", "일시"])
+    def test_merge_and_preprocess_files_alt_access_time(self, temp_dir, alias):
+        df = pd.DataFrame({alias: ["2023-09-01 10:00:00"], "교번": ["12345"]})
         file_path = os.path.join(temp_dir, "test.xlsx")
         df.to_excel(file_path, index=False)
 
         result = utils._merge_and_preprocess_files(["test.xlsx"], temp_dir)
         assert result is not None
         assert "접속일시" in result.columns
-        assert "일시" not in result.columns
+        assert alias not in result.columns
+        assert result.loc[0, "접속일시"] == pd.Timestamp("2023-09-01 10:00:00")
 
     def test_merge_and_preprocess_files_both_id_columns(self, temp_dir, capsys):
         """Test warning when both '교번' and '신분번호' exist (lines 162-166)."""
@@ -301,7 +302,8 @@ class TestFindAndPrepareExcelFile:
         assert df is None
         assert saved_path is None
         captured = capsys.readouterr()
-        assert "오류" in captured.out or len(captured.out) > 0
+        assert "Save failed" in captured.out
+        assert not os.listdir(save_dir)
 
 
 class TestZipFilesByPrefix:

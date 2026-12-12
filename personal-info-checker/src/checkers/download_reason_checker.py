@@ -138,12 +138,11 @@ def _load_access_logs(download_dir: str) -> pd.DataFrame | None:
     )
     # Cached loader: personal_file_checker already read these same access-log files
     # earlier in CHECKER_ORDER, so the cache is warm — avoids a full re-read.
-    # Returns a copy, so the in-place drop_duplicates below cannot corrupt the cache.
     merged_df = load_access_logs_cached(download_dir, file_prefix)
     if merged_df is None:
         return None
 
-    merged_df.drop_duplicates(inplace=True)
+    merged_df = merged_df.drop_duplicates()
     print_info(f"접속기록 로드 완료: {len(merged_df)}건 (중복 제거 후)")
     return merged_df
 
