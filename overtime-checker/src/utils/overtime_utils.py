@@ -7,101 +7,56 @@ from typing import Dict, List
 import datetime
 
 import openpyxl
-from openpyxl.styles import Alignment
+from rich import get_console
 
-from utils.excel_utils import apply_default_report_styles
+from utils.file_utils import create_meal_expense_file
 
 logging.basicConfig(level=logging.INFO)
+console = get_console()
 
 
+def process_overtime_approval(overtime_xlsx: str) -> Dict[str, int]:
+    """Filter the review copy and count the same rows for the official report."""
+    review_file = create_meal_expense_file(overtime_xlsx)
+    console.print("[green]✓[/green] 초과근무 검토 완료")
 
-
-def check_overtime_pay(file_path: str) -> None:
-    """
-    '매식비'라는 헤더의 컬럼에서 값이 'X'인 행을 삭제한다.
-    """
-    wb = openpyxl.load_workbook(file_path)
-    ws = wb[wb.sheetnames[0]]
-
-    # 1. 헤더(1행)에서 '매식비' 컬럼 인덱스 찾기
-    header_row = ws[1]
-    meal_col_idx = None
-
-    for idx, cell in enumerate(header_row, 1):  # 1-based index
-        if cell.value == '매식비':
-            meal_col_idx = idx
-            break
-
-    if meal_col_idx is None:
+    book = openpyxl.load_workbook(review_file)
+    sheet = book[book.sheetnames[0]]
+    meal_column = next((cell.column for cell in sheet[1] if cell.value == "매식비"), None)
+    if meal_column is None:
         print("❌ '매식비'라는 헤더가 없습니다.")
-        return
+    else:
+        for row in range(sheet.max_row, 1, -1):
+            if sheet.cell(row, meal_column).value == "X":
+                sheet.delete_rows(row)
+        book.save(review_file)
+    console.print("[green]✓[/green] 초과근무 조교 / 사전보고 등 검토 완료")
 
-    row_len = ws.max_row
-
-    # 2. 아래에서 위로 데이터 행 반복
-    for i in range(row_len, 1, -1):  # 2행부터 시작, 1행(헤더)는 제외
-        if ws.cell(row=i, column=meal_col_idx).value == 'X':
-            ws.delete_rows(i, 1)
-            continue  # 삭제 시, 다음 라인으로
-
-    wb.save(file_path)
+    counts = _count_by_name(sheet, review_file)
+    console.print("[green]✓[/green] 초과근무 월집계 파일 생성 완료")
+    return counts
 
 
-def overtimeCnt(filename: str) -> Dict[str, int]:
-    """
-    Processes an overtime file to count overtime instances per person and
-    generate a summary sheet ('매식비 통계') with meal expenses.
-
-    The summary sheet includes overtime dates, personnel count per date,
-    unit meal fee, total meal expenses per date, and overall totals.
-    It also applies default styling to the new sheet.
-
-    Args:
-        filename (str): Path to the overtime Excel file.
-
-    Returns:
-        Dict[str, int]: A dictionary mapping names to their overtime counts.
-    """
-    overtimeNameCnt: Dict[str, int] = {}
-
-    wb = openpyxl.load_workbook(filename)
-    ws = wb[wb.sheetnames[0]]
-
-    dateCnt = {}
-    maxCnt = 0
-
-    for row_data in ws.iter_rows(2):
-        value = row_data[7].value
-        if isinstance(value, datetime.datetime):
-            if value.strftime("%Y-%m-%d") in dateCnt:
-                dateCnt[value.strftime("%Y-%m-%d")] += 1
-            else:
-                dateCnt[value.strftime("%Y-%m-%d")] = 1
-        else:
-            # 날짜가 None이거나 str도 아니면 경고 로그 출력
+def _count_by_name(sheet, filename: str) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for row in sheet.iter_rows(min_row=2, values_only=True):
+        value = row[7]
+        if not isinstance(value, datetime.datetime):
             logging.warning(
                 f"[overtimeCnt] 잘못된 날짜 데이터: {value} (타입: {type(value)}) "
                 f"엑셀 파일: {filename}"
             )
 
-        value = row_data[5].value
+        value = row[5]
         if isinstance(value, str):
-            if value in overtimeNameCnt:
-                overtimeNameCnt[value] += 1
-            else:
-                overtimeNameCnt[value] = 1
+            counts[value] = counts.get(value, 0) + 1
         else:
-            # 이름이 None이거나 str이 아니면 경고 로그 출력
             logging.warning(
                 f"[overtimeCnt] 잘못된 이름 데이터: {value} (타입: {type(value)}) "
                 f"엑셀 파일: {filename}"
             )
 
-        maxCnt += 1
-
-    dateCnt = sorted(dateCnt.items())
-
-    return overtimeNameCnt
+    return counts
 
 
 def officialDataMaker(

@@ -1,17 +1,14 @@
-from utils.overtime_utils import check_overtime_pay, overtimeCnt, officialDataMaker
+from utils.overtime_utils import process_overtime_approval, officialDataMaker
 from utils.file_utils import (
     find_target_excel_file,
     convert_xls_to_xlsx,
-    create_meal_expense_file,
 )
 from typing import List
 
-import os
-
-from rich.console import Console
+from rich import get_console
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
-console = Console()
+console = get_console()
 
 
 def find_and_convert_excel(keyword: str, download_dir: str, work_dir: str) -> str:
@@ -22,19 +19,6 @@ def find_and_convert_excel(keyword: str, download_dir: str, work_dir: str) -> st
     console.print(f"[green]✓[/green] {keyword} 엑셀 변환 완료")
 
     return converted
-
-
-def process_overtime_approval(overtime_xlsx: str) -> dict:
-    review_file = create_meal_expense_file(overtime_xlsx)
-    console.print("[green]✓[/green] 초과근무 검토 완료")
-
-    check_overtime_pay(review_file)
-    console.print("[green]✓[/green] 초과근무 조교 / 사전보고 등 검토 완료")
-
-    count_data = overtimeCnt(review_file)
-    console.print("[green]✓[/green] 초과근무 월집계 파일 생성 완료")
-
-    return count_data
 
 
 def generate_official_data(monthly_xlsx: str, count_data: dict, names: List[str]) -> None:
