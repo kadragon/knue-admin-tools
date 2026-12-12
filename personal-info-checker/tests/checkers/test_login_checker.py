@@ -531,7 +531,6 @@ class TestRunCheck:
             "src.checkers.login_checker.filter_by_time_conditions",
             return_value=pd.DataFrame(),
         )
-        mocker.patch("src.checkers.login_checker.save_excel_with_autofit")
         mocker.patch("src.checkers.login_checker.print_info")
         mocker.patch("src.checkers.login_checker.run_pipeline")
 
@@ -557,7 +556,6 @@ class TestRunCheck:
             "src.checkers.login_checker.load_merged_excel",
             return_value=sample_login_df.drop(columns=["IP"]),
         )
-        mocker.patch("src.checkers.login_checker.save_excel_with_autofit")
         mocker.patch("src.checkers.login_checker.print_info")
 
         save_dir = temp_dir

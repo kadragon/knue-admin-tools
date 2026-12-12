@@ -383,3 +383,15 @@ class TestRunAndSaveCheck:
 
         path = os.path.join(temp_dir, "test.xlsx")
         utils.run_and_save_check(sample_personal_access_df, dummy_check, path, "test")
+
+
+def test_save_merged_excel_reports_saved_file(tmp_path, sample_login_df, mocker):
+    info = mocker.patch("src.utils.print_info")
+    path = utils.save_merged_excel(sample_login_df, str(tmp_path), "login", "202603")
+    assert path == str(tmp_path / "login_202603.xlsx")
+    pd.testing.assert_frame_equal(
+        pd.read_excel(path, engine="openpyxl"), sample_login_df, check_dtype=False
+    )
+    info.assert_called_once_with(
+        "모든 파일을 합쳐 'login_202603.xlsx'(으)로 저장했습니다."
+    )

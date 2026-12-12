@@ -28,7 +28,7 @@ from ..utils import (
     load_access_logs_cached,
     load_merged_excel,
     run_pipeline,
-    save_excel_with_autofit,
+    save_merged_excel,
 )
 
 _JAMO_PATTERN = re.compile(r"[\u3131-\u3163]")
@@ -290,9 +290,6 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
 
     print_info(f"{cfg.DOWNLOAD_REASON_REPORT_BASE} 원본 데이터: {len(df)}건")
     os.makedirs(save_dir, exist_ok=True)
-    merged_path = os.path.join(
-        save_dir, f"{cfg.DOWNLOAD_REASON_REPORT_BASE}_{prev_month}.xlsx"
-    )
 
     access_log_df = _load_access_logs(download_dir)
     if access_log_df is not None:
@@ -307,10 +304,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
     else:
         print_info("접속기록 파일을 찾을 수 없어 교차 검증을 건너뜁니다.")
 
-    save_excel_with_autofit(df, merged_path)
-    print_info(
-        f"모든 파일을 합쳐 '{os.path.basename(merged_path)}'(으)로 저장했습니다."
-    )
+    save_merged_excel(df, save_dir, cfg.DOWNLOAD_REASON_REPORT_BASE, prev_month)
 
     _off_hours_holiday = partial(
         filter_by_time_conditions,

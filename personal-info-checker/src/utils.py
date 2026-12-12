@@ -304,6 +304,17 @@ def load_merged_excel(download_dir: str, file_prefix: str) -> pd.DataFrame | Non
     return _merge_and_preprocess_files(excel_files, download_dir)
 
 
+def save_merged_excel(
+    df: pd.DataFrame, save_dir: str, report_base: str, prev_month: str
+) -> str:
+    """Write the monthly source workbook and return its path."""
+    filename = f"{report_base}_{prev_month}.xlsx"
+    path = os.path.join(save_dir, filename)
+    save_excel_with_autofit(df, path)
+    print_info(f"모든 파일을 합쳐 '{filename}'(으)로 저장했습니다.")
+    return path
+
+
 def find_and_prepare_excel_file(
     download_dir: str,
     file_prefix: str,
@@ -338,16 +349,10 @@ def find_and_prepare_excel_file(
     print_info(f"{output_file_basename} 원본 데이터: {len(merged_df)}건")
 
     os.makedirs(save_dir, exist_ok=True)
-    destination_save_path = os.path.join(
-        save_dir, f"{output_file_basename}_{prev_month}.xlsx"
-    )
     try:
-        save_excel_with_autofit(merged_df, destination_save_path)
-        save_msg = (
-            f"모든 파일을 합쳐 '{os.path.basename(destination_save_path)}'"
-            f"(으)로 저장했습니다."
+        destination_save_path = save_merged_excel(
+            merged_df, save_dir, output_file_basename, prev_month
         )
-        print_info(save_msg)
     except Exception as e:
         print_error(f"병합된 파일 저장 중 오류 발생: {e}")
         return None, None

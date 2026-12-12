@@ -25,7 +25,7 @@ from ..utils import (
     filter_by_time_conditions,
     load_merged_excel,
     run_pipeline,
-    save_excel_with_autofit,
+    save_merged_excel,
 )
 
 
@@ -69,13 +69,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
 
     print_info(f"{cfg.LOGIN_CHECK_REPORT_BASE} 원본 데이터: {len(df)}건")
     os.makedirs(save_dir, exist_ok=True)
-    merged_path = os.path.join(
-        save_dir, f"{cfg.LOGIN_CHECK_REPORT_BASE}_{prev_month}.xlsx"
-    )
-    save_excel_with_autofit(df, merged_path)
-    print_info(
-        f"모든 파일을 합쳐 '{os.path.basename(merged_path)}'(으)로 저장했습니다."
-    )
+    save_merged_excel(df, save_dir, cfg.LOGIN_CHECK_REPORT_BASE, prev_month)
 
     if cfg.COL_IP not in df.columns:
         raise ValueError(f"'{cfg.COL_IP}' 컬럼을 찾을 수 없습니다.")
