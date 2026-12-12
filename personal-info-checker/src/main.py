@@ -32,6 +32,7 @@ from .display import (
 from .hwpx_writer import generate_hwpx_report
 from .report_generator import collect_check_results
 from .utils import (
+    clear_access_log_cache,
     get_prev_month_yyyymm,
     make_save_dir,
     zip_files_by_prefix,
@@ -111,6 +112,7 @@ def _run_inspection(
     Runs the inspection workflow: prints info, discovers/runs checkers,
     zips results, and prints summary.
     """
+    clear_access_log_cache()
     print_header(f"개인정보 처리 현황 자동 점검 ({prev_month_str}월분)")
     print_info(f"원본 데이터 경로: {download_dir}")
     print_info(f"결과 저장 경로: {reports_save_dir}")
@@ -177,7 +179,7 @@ def main() -> None:
         return
 
     prev_month_str = get_prev_month_yyyymm()
-    reports_save_dir = make_save_dir(base_save_dir)
+    reports_save_dir = make_save_dir(base_save_dir, prev_month_str)
     _run_inspection(download_dir, reports_save_dir, prev_month_str)
 
 

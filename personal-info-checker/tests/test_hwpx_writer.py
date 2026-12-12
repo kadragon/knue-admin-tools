@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import re
 import zipfile
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from src import config as cfg
+from src import main
 from src.hwpx_writer import generate_hwpx_report
 from src.report_generator import CheckResults, collect_check_results
 from src.utils import CheckSpec, run_pipeline
@@ -238,3 +240,45 @@ def test_login_finding_reaches_hwpx_without_marking_download(tmp_path, template_
     xml = _generate(tmp_path, template_path, results=results)
     assert _find_normal_abnormal(xml)[5:8] == [ABNORMAL] * 3
     assert _find_yu_mu(xml) == [MU_NOT_DETECTED] * 4
+
+
+def test_rerun_isolates_excel_zip_and_hwpx(tmp_path, template_path, mocker):
+    output = tmp_path / "reports"
+    mocker.patch.object(main, "download_dir", str(tmp_path))
+    mocker.patch.object(main, "base_save_dir", str(output))
+    mocker.patch.object(main, "get_prev_month_yyyymm", return_value="202603")
+    mocker.patch(
+        "src.checkers.login_checker.datetime"
+    ).today.return_value = pd.Timestamp("2026-04-01")
+    Path(template_path).rename(tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx")
+    source = tmp_path / f"{cfg.LOGIN_LOG_FILE_PREFIX}202604.xlsx"
+    month = output / "202603"
+    report = f"{cfg.HWPX_REPORT_BASE}_202603.hwpx"
+    archive = f"{cfg.LOGIN_CHECK_REPORT_BASE}.zip"
+    finding = cfg.finding_filename(
+        cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX, "202603"
+    )
+
+    def run_at(hour):
+        pd.DataFrame(
+            {
+                cfg.COL_EMPLOYEE_ID: ["example"],
+                cfg.COL_IP: ["192.0.2.1"],
+                cfg.COL_ACCESS_TIME: [pd.Timestamp(2026, 3, 10, hour)],
+            }
+        ).to_excel(source, index=False)
+        main.main()
+
+    run_at(2)
+    assert _find_normal_abnormal(_read_section_xml(month / report))[5] == ABNORMAL
+    with zipfile.ZipFile(month / archive) as first:
+        assert finding in first.namelist()
+    originals = {f: f.read_bytes() for f in month.iterdir()}
+
+    run_at(10)
+    (rerun,) = [p for p in month.iterdir() if p.is_dir()]
+    assert not (rerun / finding).exists()
+    with zipfile.ZipFile(rerun / archive) as second:
+        assert second.namelist() == [f"{cfg.LOGIN_CHECK_REPORT_BASE}_202603.xlsx"]
+    assert _find_normal_abnormal(_read_section_xml(rerun / report))[5] == NORMAL
+    assert all(f.read_bytes() == data for f, data in originals.items())

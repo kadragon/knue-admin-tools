@@ -27,20 +27,33 @@ class TestGetPrevMonthYyyymm:
 
 
 class TestMakeSaveDir:
-    def test_make_save_dir_creates_dir(self, temp_dir, mocker):
-        mocker.patch("src.utils.get_prev_month_yyyymm", return_value="202309")
+    def test_reruns_never_reuse_an_existing_directory(self, tmp_path):
+        month = tmp_path / "202603"
+        month.mkdir()
+        (month / "report.zip").touch()
+        for index in (2, 3):
+            path = utils.make_save_dir(str(tmp_path), "202603")
+            assert path == str(month / f"run-{index:03d}")
+            assert os.path.isdir(path)
+
+    def test_finder_metadata_is_not_a_report(self, tmp_path):
+        month = tmp_path / "202603"
+        month.mkdir()
+        (month / ".DS_Store").touch()
+        assert utils.make_save_dir(str(tmp_path), "202603") == str(month)
+
+    def test_make_save_dir_creates_dir(self, temp_dir):
         base_dir = temp_dir
-        result = utils.make_save_dir(base_dir)
+        result = utils.make_save_dir(base_dir, "202309")
         expected = os.path.join(base_dir, "202309")
         assert result == expected
         assert os.path.exists(expected)
 
-    def test_make_save_dir_existing_dir(self, temp_dir, mocker):
-        mocker.patch("src.utils.get_prev_month_yyyymm", return_value="202309")
+    def test_make_save_dir_existing_dir(self, temp_dir):
         base_dir = temp_dir
         existing_dir = os.path.join(base_dir, "202309")
         os.makedirs(existing_dir)
-        result = utils.make_save_dir(base_dir)
+        result = utils.make_save_dir(base_dir, "202309")
         assert result == existing_dir
 
 

@@ -7,7 +7,10 @@ Trace: SPEC-test-coverage-improvement-1, TEST-main-1
 
 import os
 import pkgutil
+from datetime import datetime
 from pathlib import Path
+
+import pandas as pd
 
 from src import checkers, main
 from src import config as cfg
@@ -395,3 +398,17 @@ class TestHwpxIntegration:
 
         mock_print_error.assert_called_once()
         assert "HWPX" in mock_print_error.call_args[0][0]
+
+
+def test_rerun_reloads_changed_input(tmp_path, mocker, sample_ncmarm001_df):
+    source = tmp_path / f"{cfg.NCMARM001_FILE_PREFIX}202604.xlsx"
+    mocker.patch("src.checkers.ncmarm001_checker.datetime").today.return_value = (
+        datetime(2026, 4, 1)
+    )
+    for rows in (2, 1):
+        sample_ncmarm001_df.head(rows).to_excel(source, index=False)
+        output = tmp_path / str(rows)
+        output.mkdir()
+        main._run_inspection(str(tmp_path), str(output), "202603")
+        merged = output / f"{cfg.NCMARM001_REPORT_BASE}_202603.xlsx"
+        assert len(pd.read_excel(merged, engine="openpyxl")) == rows

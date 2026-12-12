@@ -149,6 +149,10 @@ uv run --locked korus-checker
 
 ### 출력 결과
 
+첫 실행 결과는 `SAVE_DIR/YYYYMM/`에 저장합니다. 월 폴더에 Excel, ZIP, HWPX 파일이나
+기존 실행 폴더가 있으면 새 하위 폴더(`run-002`, `run-003` 등)에 따로 저장합니다. 콘솔의
+‘결과 저장 경로’에서 이번 실행의 Excel, ZIP, HWPX 파일을 확인하세요.
+
 - HWPX 점검 대장 (`[붙임1] 코러스 개인정보처리시스템 접속기록 점검 대장_YYYYMM.hwpx`)
 - 각 검사별 필터링된 결과 Excel 파일
 - 원본 데이터 병합 파일
