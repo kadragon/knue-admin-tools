@@ -50,7 +50,6 @@ for f in docs/architecture.md docs/conventions.md docs/workflows.md docs/delegat
     [[ -f "$f" ]] && pass "$f exists" || warn "$f missing"
 done
 
-# The task queue is maintained in GitHub issues labeled task-queue via agent-home task-next.
 echo "  Task queue: GitHub issues labeled task-queue (agent-home task-next)"
 
 # ── 2. AGENTS.md line count ────────────────────────────────
@@ -256,7 +255,6 @@ else
     warn ".agents/skills missing — maintenance routine E will create it on next run"
 fi
 
-# ── 9. AGENTS.md Maintenance section (edit policy) ────────
 echo ""
 echo "--- AGENTS.md Maintenance Section ---"
 
@@ -276,7 +274,6 @@ fi
 echo ""
 echo "--- Maturity Level ---"
 
-# Level 1: docs exist + CLAUDE.md pointer
 level1=true
 [[ -f "AGENTS.md" && -f "CLAUDE.md" ]] || level1=false
 [[ -f "docs/architecture.md" && -f "docs/runbook.md" ]] || level1=false

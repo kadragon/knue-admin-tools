@@ -31,7 +31,6 @@ def tasks_title(content: str) -> str:
 
 
 def sprint_summary(content: str) -> str:
-    """Extract Acceptance Criteria or use a short default summary."""
     match = re.search(
         r"Acceptance Criteria[:\s]+(.*?)(?=\n#|\Z)",
         content,
@@ -43,7 +42,6 @@ def sprint_summary(content: str) -> str:
 
 
 def unfinished_items(content: str) -> list[str]:
-    """Return unchecked sprint items that need filing in the GitHub task queue."""
     return re.findall(r"^\s*-\s*\[\s\].+", content, re.MULTILINE)
 
 
