@@ -3,7 +3,7 @@
 # Usage: bash validate-harness.sh [project-root]
 #
 # Checks (see docs/runbook.md for harness maintenance procedures):
-#   1. Required files exist (AGENTS.md, CLAUDE.md, docs/*, backlog.md)
+#   1. Required files exist (AGENTS.md, CLAUDE.md, docs/*)
 #   2. AGENTS.md size policy (target ≤100, warn ≤200, fail >200)
 #   3. All files referenced in AGENTS.md docs index exist
 #   4. Golden principles section present and 3-7 items
@@ -11,8 +11,7 @@
 #   6. Enforcement layer detected (hooks, pre-commit, or CI)
 #   7. CLAUDE.md is exactly "@AGENTS.md" (sync B invariant)
 #   8. .agents/skills → ../.claude/skills symlink (sync E invariant)
-#   9. backlog.md schema (checkbox items under ## headings; sync D-1)
-#  10. AGENTS.md ## Maintenance section embeds edit-policy rules
+#   9. AGENTS.md ## Maintenance section embeds edit-policy rules
 #
 # A clean run means the maintenance routine will be a no-op on first invocation.
 # Performance: Uses [[ =~ ]] bash builtins instead of grep subprocesses.
@@ -51,8 +50,7 @@ for f in docs/architecture.md docs/conventions.md docs/workflows.md docs/delegat
     [[ -f "$f" ]] && pass "$f exists" || warn "$f missing"
 done
 
-# Harness state files (sync C/D-1 expect these)
-[[ -f "backlog.md" ]] && pass "backlog.md exists" || warn "backlog.md missing (sync C expects it)"
+echo "  Task queue: GitHub issues labeled task-queue (agent-home task-next)"
 
 # ── 2. AGENTS.md line count ────────────────────────────────
 echo ""
@@ -257,36 +255,6 @@ else
     warn ".agents/skills missing — maintenance routine E will create it on next run"
 fi
 
-# ── 9. backlog.md schema (sync D-1) ────────────────────────
-echo ""
-echo "--- backlog.md Schema (sync D-1) ---"
-
-if [[ -f "backlog.md" ]]; then
-    backlog_heading=false
-    backlog_checkbox=false
-    backlog_bad_box=false
-    while IFS= read -r line; do
-        [[ "$line" =~ ^##[[:space:]] ]] && backlog_heading=true
-        if [[ "$line" =~ ^[[:space:]]*-[[:space:]]+\[ ]]; then
-            if [[ "$line" =~ ^[[:space:]]*-[[:space:]]+\[[\ x\>]\] ]]; then
-                backlog_checkbox=true
-            else
-                backlog_bad_box=true
-            fi
-        fi
-    done < backlog.md
-
-    $backlog_heading && pass "backlog.md has at least one ## heading" \
-                     || warn "backlog.md has no ## headings"
-    $backlog_checkbox && pass "backlog.md uses standard checkbox items [ ]/[>]/[x]" \
-                      || warn "backlog.md has no checkbox items yet (empty backlog is OK)"
-    $backlog_bad_box && fail "backlog.md contains non-standard checkboxes (only [ ], [>], [x] allowed)" \
-                     || true
-else
-    warn "backlog.md missing — create with ## headings and [ ] checkbox items"
-fi
-
-# ── 10. AGENTS.md Maintenance section (edit policy) ────────
 echo ""
 echo "--- AGENTS.md Maintenance Section ---"
 
@@ -306,11 +274,9 @@ fi
 echo ""
 echo "--- Maturity Level ---"
 
-# Level 1: docs exist + CLAUDE.md pointer + backlog schema
 level1=true
 [[ -f "AGENTS.md" && -f "CLAUDE.md" ]] || level1=false
 [[ -f "docs/architecture.md" && -f "docs/runbook.md" ]] || level1=false
-[[ -f "backlog.md" ]] || level1=false
 if [[ -f "CLAUDE.md" ]]; then
     claude_trimmed2=$(tr -d '[:space:]' < CLAUDE.md)
     [[ "$claude_trimmed2" == "@AGENTS.md" ]] || level1=false

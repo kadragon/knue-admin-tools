@@ -3,52 +3,13 @@
 import importlib.util
 from pathlib import Path
 
-# Load module directly (hyphenated filename, not on sys.path)
 _SCRIPT = Path(__file__).parent.parent / "scripts" / "reconcile-harness.py"
 _spec = importlib.util.spec_from_file_location("reconcile_harness", _SCRIPT)
 _rh = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _spec.loader.exec_module(_rh)  # type: ignore[union-attr]
 
-remove_empty_headings = _rh.remove_empty_headings
 append_changelog = _rh.append_changelog
-
-
-class TestRemoveEmptyHeadings:
-    def test_preserves_trailing_newline(self):
-        """Input ending in \\n must produce output ending in \\n (POSIX)."""
-        text = "# Section\n\n- item one\n- item two\n"
-        result = remove_empty_headings(text)
-        assert result.endswith("\n"), (
-            "remove_empty_headings dropped the trailing newline — non-POSIX output"
-        )
-
-    def test_no_trailing_newline_unchanged(self):
-        """Input without trailing newline must not gain one."""
-        text = "# Section\n\n- item"
-        result = remove_empty_headings(text)
-        assert not result.endswith("\n")
-
-    def test_removes_empty_heading_before_eof(self):
-        """Heading with no following non-empty content is dropped."""
-        text = "# Occupied\n\n- item\n\n# Empty\n"
-        result = remove_empty_headings(text)
-        assert "# Empty" not in result
-
-    def test_keeps_occupied_heading(self):
-        """Heading followed by content is kept."""
-        text = "# Occupied\n\n- item\n"
-        result = remove_empty_headings(text)
-        assert "# Occupied" in result
-
-    def test_empty_string(self):
-        """Empty string returns empty string."""
-        assert remove_empty_headings("") == ""
-
-    def test_all_headings_stripped_returns_empty_not_newline(self):
-        """All content stripped from \\n-terminated input must return '' not '\\n'."""
-        text = "## Active\n"
-        result = remove_empty_headings(text)
-        assert result == "", f"expected '' but got {result!r}"
+main = _rh.main
 
 
 class TestAppendChangelog:
@@ -62,14 +23,64 @@ class TestAppendChangelog:
         append_changelog("Test Sprint", "summary text")
 
         result = changelog.read_text(encoding="utf-8")
-        assert result.startswith(existing), (
-            "append_changelog overwrote existing content instead of appending"
-        )
+        assert result.startswith(existing)
         assert "Test Sprint" in result
         assert "summary text" in result
 
     def test_skips_when_changelog_missing(self, tmp_path, monkeypatch):
         """append_changelog is a no-op when CHANGELOG does not exist."""
         monkeypatch.setattr(_rh, "CHANGELOG", tmp_path / "nonexistent.md")
-        # Should not raise
         append_changelog("Sprint", "summary")
+
+
+class TestMain:
+    def test_done_archives_sprint_with_issue_queue(self, tmp_path, monkeypatch, capsys):
+        tasks = tmp_path / "tasks.md"
+        changelog = tmp_path / "CHANGELOG.md"
+        changelog.write_text("# History\n", encoding="utf-8")
+        tasks.write_text(
+            "# Example sprint\n\nstatus: done\n\nAcceptance Criteria:\n"
+            "- checks pass\n\n- [ ] Follow-up task\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(_rh, "TASKS", tasks)
+        monkeypatch.setattr(_rh, "CHANGELOG", changelog)
+
+        main()
+
+        assert not tasks.exists()
+        assert "Example sprint" in changelog.read_text(encoding="utf-8")
+        output = capsys.readouterr().out
+        assert "should close the issue" in output
+        assert "Follow-up task" in output
+
+    def test_failed_sprint_leaves_issue_open(self, tmp_path, monkeypatch, capsys):
+        tasks = tmp_path / "tasks.md"
+        changelog = tmp_path / "CHANGELOG.md"
+        tasks.write_text(
+            "# Example sprint\n\nstatus: failed\n"
+            "Evaluator Feedback: AC #2 not met\n\n- [ ] Follow-up task\n",
+            encoding="utf-8",
+        )
+        changelog.write_text("# History\n", encoding="utf-8")
+        monkeypatch.setattr(_rh, "TASKS", tasks)
+        monkeypatch.setattr(_rh, "CHANGELOG", changelog)
+
+        main()
+
+        assert not tasks.exists()
+        assert changelog.read_text(encoding="utf-8") == "# History\n"
+        output = capsys.readouterr().out
+        assert "AC #2 not met" in output
+        assert "Follow-up task" in output
+        assert "issue remains open" in output
+
+    def test_active_sprint_is_preserved(self, tmp_path, monkeypatch, capsys):
+        tasks = tmp_path / "tasks.md"
+        tasks.write_text("# Example sprint\n\nstatus: active\n", encoding="utf-8")
+        monkeypatch.setattr(_rh, "TASKS", tasks)
+
+        main()
+
+        assert tasks.exists()
+        assert "Sprint active" in capsys.readouterr().out

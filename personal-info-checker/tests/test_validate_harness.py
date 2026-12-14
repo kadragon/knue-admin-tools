@@ -68,7 +68,7 @@ def _scaffold(root: Path) -> None:
     Level 1 requirements:
       - AGENTS.md (≤100 lines, golden principles, delegation, maintenance, docs refs)
       - CLAUDE.md == "@AGENTS.md"
-      - docs/{architecture,runbook}.md + backlog.md
+      - docs/{architecture,runbook}.md
 
     Level 2 adds:
       - .github/workflows/ci.yml (CI presence)
@@ -139,16 +139,6 @@ Never add architecture summaries or style conventions enforced by tooling.
     # CLAUDE.md — sync B invariant
     (root / "CLAUDE.md").write_text("@AGENTS.md", encoding="utf-8")
 
-    # backlog.md — sync D-1 schema
-    backlog_md = """\
-# Backlog
-
-## Security
-
-- [ ] Monitor Pygments for patch when available.
-"""
-    (root / "backlog.md").write_text(backlog_md, encoding="utf-8")
-
     # docs/ — all six required by reference integrity + level gates
     docs = root / "docs"
     docs.mkdir()
@@ -208,6 +198,7 @@ def test_nested_project_uses_repository_ci_and_precommit(tmp_path: Path) -> None
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "LEVEL 3" in result.stdout
+    assert "GitHub issues labeled task-queue" in result.stdout
 
 
 class TestWarnDoesNotGateLevel:
