@@ -23,7 +23,7 @@ No production code without a failing test first. This applies to bug fixes, new 
 1. Pick an open GitHub issue labeled `task-queue` with `agent-home task-next`.
 2. Use `personal-info-checker/tasks.md` to track the active sprint.
 3. Implement via TDD cycle above.
-4. When done: set `tasks.md` `status: done`. `harness-sync` archives the sprint on next session; the issue remains the queue record and closes through its PR.
+4. When done: set `tasks.md` `status: done`. `harness-sync` archives the sprint on next session; the PR must include `Closes #N` for every issue in `## Covers`. If the sprint fails, carry its evaluator feedback to the still-open issue. File unfinished checklist items as new `task-queue` issues before removing `tasks.md`.
 
 ## Handoff (multi-session work)
 

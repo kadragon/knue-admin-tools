@@ -42,6 +42,11 @@ def sprint_summary(content: str) -> str:
     return "sprint completed"
 
 
+def unfinished_items(content: str) -> list[str]:
+    """Return unchecked sprint items that need filing in the GitHub task queue."""
+    return re.findall(r"^\s*-\s*\[\s\].+", content, re.MULTILINE)
+
+
 def append_changelog(title: str, summary: str) -> None:
     if CHANGELOG.exists():
         entry = f"\n## {date.today()} — {title}\n\n{summary}\n"
@@ -62,12 +67,32 @@ def main() -> None:
     if status in ("active", "evaluating"):
         print(f"Sprint active: {title}")
     elif status == "done":
+        feedback = tasks_field(tasks_content, "Evaluator Feedback")
+        if feedback:
+            print(f"Evaluator feedback to carry into the GitHub issue: {feedback}")
+        pending = unfinished_items(tasks_content)
+        if pending:
+            print("Unfinished items to file as task-queue issues:")
+            for item in pending:
+                print(item)
         append_changelog(title, sprint_summary(tasks_content))
         TASKS.unlink()
-        print(f"Sprint '{title}' done. tasks.md removed; its PR closes the GitHub issue.")
+        print(
+            f"Sprint '{title}' done. tasks.md removed; its PR should close the issue."
+        )
     elif status == "failed":
+        feedback = tasks_field(tasks_content, "Evaluator Feedback")
+        if feedback:
+            print(f"Evaluator feedback to carry into the GitHub issue: {feedback}")
+        pending = unfinished_items(tasks_content)
+        if pending:
+            print("Unfinished items to file as task-queue issues:")
+            for item in pending:
+                print(item)
         TASKS.unlink()
-        print(f"Sprint '{title}' failed. tasks.md removed; the GitHub issue remains open.")
+        print(
+            f"Sprint '{title}' failed. tasks.md removed; the GitHub issue remains open."
+        )
     else:
         shown = raw_status if raw_status is not None else "missing"
         print(

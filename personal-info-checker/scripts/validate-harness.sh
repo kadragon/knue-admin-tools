@@ -51,7 +51,7 @@ for f in docs/architecture.md docs/conventions.md docs/workflows.md docs/delegat
 done
 
 # The task queue is maintained in GitHub issues labeled task-queue via agent-home task-next.
-pass "Task queue: GitHub issues labeled task-queue (agent-home task-next)"
+echo "  Task queue: GitHub issues labeled task-queue (agent-home task-next)"
 
 # ── 2. AGENTS.md line count ────────────────────────────────
 echo ""
