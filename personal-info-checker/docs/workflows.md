@@ -18,12 +18,12 @@ No production code without a failing test first. This applies to bug fixes, new 
 4. Run quality gates: `uv run ruff check src && uv run mypy src && uv run bandit -r src && uv run pytest --cov=src --cov-report=term`.
 5. Commit with `[FEAT] Add {name} checker`.
 
-## Sprint Flow (backlog → tasks → done)
+## Sprint Flow (GitHub issue → tasks → done)
 
-1. Pick a `[ ]` item from `backlog.md` and promote it to `[>]`.
-2. Use the existing sections in `personal-info-checker/tasks.md` for the new work.
+1. Pick an open GitHub issue labeled `task-queue` with `agent-home task-next`.
+2. Use `personal-info-checker/tasks.md` to track the active sprint.
 3. Implement via TDD cycle above.
-4. When done: set `tasks.md` `status: done`. `harness-sync` reconciles on next session.
+4. When done: set `tasks.md` `status: done`. `harness-sync` archives the sprint on next session; the issue remains the queue record and closes through its PR.
 
 ## Handoff (multi-session work)
 

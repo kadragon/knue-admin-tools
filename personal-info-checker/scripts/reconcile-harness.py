@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""
-C) Harness Reconciliation
-
-Syncs tasks.md status into backlog.md and reports sprint/backlog state.
-
-Exit codes:
-  0  Normal completion
-  1  Unexpected exception (uncaught)
-"""
+"""Archive completed sprint notes without modifying the GitHub task queue."""
 
 import re
 import sys
@@ -15,178 +7,74 @@ from datetime import date
 from pathlib import Path
 
 TASKS = Path("tasks.md")
-BACKLOG = Path("backlog.md")
 CHANGELOG = Path("CHANGELOG.md")
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def read(p: Path) -> str | None:
+def read(path: Path) -> str | None:
     try:
-        return p.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
 
 
 def tasks_field(content: str, field: str) -> str | None:
     """Extract a single-line field value, e.g. 'status: active' → 'active'."""
-    m = re.search(
+    match = re.search(
         rf"^{re.escape(field)}:\s*(.+)", content, re.MULTILINE | re.IGNORECASE
     )
-    return m.group(1).strip() if m else None
+    return match.group(1).strip() if match else None
 
 
 def tasks_title(content: str) -> str:
-    m = re.search(r"^#\s+(.+)", content, re.MULTILINE)
-    return m.group(1).strip() if m else "untitled sprint"
+    match = re.search(r"^#\s+(.+)", content, re.MULTILINE)
+    return match.group(1).strip() if match else "untitled sprint"
 
 
 def sprint_summary(content: str) -> str:
-    """Extract Acceptance Criteria or first meaningful body paragraph as summary."""
-    m = re.search(
-        r"Acceptance Criteria[:\s]+(.*?)(?=\n#|\Z)", content, re.DOTALL | re.IGNORECASE
+    """Extract Acceptance Criteria or use a short default summary."""
+    match = re.search(
+        r"Acceptance Criteria[:\s]+(.*?)(?=\n#|\Z)",
+        content,
+        re.DOTALL | re.IGNORECASE,
     )
-    if m:
-        text = m.group(1).strip()
-        # Collapse to first 120 chars
-        return text[:120].replace("\n", " ")
+    if match:
+        return match.group(1).strip()[:120].replace("\n", " ")
     return "sprint completed"
 
 
-def remove_active_marker(backlog: str, title: str) -> str:
-    """Remove the [>] line whose text contains the sprint title."""
-    lines = backlog.splitlines(keepends=True)
-    result = []
-    for line in lines:
-        if re.match(r"\s*-\s*\[>\]", line) and title.lower() in line.lower():
-            continue  # drop the matched active item
-        result.append(line)
-    return "".join(result)
-
-
-def revert_active_marker(backlog: str, title: str, note: str) -> str:
-    """Revert [>] → [ ] for the matching sprint, appending a short evaluator note."""
-    lines = backlog.splitlines(keepends=True)
-    result = []
-    for line in lines:
-        if re.match(r"\s*-\s*\[>\]", line) and title.lower() in line.lower():
-            reverted = re.sub(r"\[>\]", "[ ]", line, count=1).rstrip("\n")
-            result.append(f"{reverted}  <!-- {note} -->\n")
-        else:
-            result.append(line)
-    return "".join(result)
-
-
-def remove_orphan_markers(backlog: str) -> str:
-    """Remove all remaining [>] lines when no tasks.md exists."""
-    return re.sub(r"^\s*-\s*\[>\].*\n?", "", backlog, flags=re.MULTILINE)
-
-
-def remove_empty_headings(backlog: str) -> str:
-    """Drop headings immediately followed by another heading or end-of-file."""
-    lines = backlog.splitlines()
-    result = []
-    for i, line in enumerate(lines):
-        if re.match(r"^#+\s", line):
-            following = [ln for ln in lines[i + 1 :] if ln.strip()]
-            if not following or re.match(r"^#+\s", following[0]):
-                continue
-        result.append(line)
-    if not result:
-        return ""
-    joined = "\n".join(result)
-    # Preserve POSIX trailing newline when input had one
-    if backlog.endswith("\n") and not joined.endswith("\n"):
-        joined += "\n"
-    return joined
-
-
 def append_changelog(title: str, summary: str) -> None:
-    if not CHANGELOG.exists():
-        return
-    entry = f"\n## {date.today()} — {title}\n\n{summary}\n"
-    with CHANGELOG.open("a", encoding="utf-8") as fh:
-        fh.write(entry)
-
-
-def count_items(backlog: str) -> tuple[int, int]:
-    queued = len(re.findall(r"^\s*-\s*\[\s\]", backlog, re.MULTILINE))
-    active = len(re.findall(r"^\s*-\s*\[>\]", backlog, re.MULTILINE))
-    return queued, active
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
+    if CHANGELOG.exists():
+        entry = f"\n## {date.today()} — {title}\n\n{summary}\n"
+        with CHANGELOG.open("a", encoding="utf-8") as changelog:
+            changelog.write(entry)
 
 
 def main() -> None:
     tasks_content = read(TASKS)
-
-    # C-1: Sync tasks.md -> backlog.md
-    if tasks_content is not None:
-        raw_status = tasks_field(tasks_content, "status")
-        status = raw_status.lower() if raw_status else None
-        title = tasks_title(tasks_content)
-        backlog = read(BACKLOG) or ""
-
-        if status == "done":
-            summary = sprint_summary(tasks_content)
-            append_changelog(title, summary)
-            updated = remove_active_marker(backlog, title)
-            BACKLOG.write_text(updated, encoding="utf-8")
-            TASKS.unlink()
-            print(f"Sprint '{title}' done. tasks.md removed.")
-
-        elif status == "failed":
-            fb = tasks_field(tasks_content, "Evaluator Feedback") or "failed"
-            note = fb[:80]
-            updated = revert_active_marker(backlog, title, note)
-            BACKLOG.write_text(updated, encoding="utf-8")
-            TASKS.unlink()
-            print(f"Sprint '{title}' failed. Reverted to backlog.")
-
-        elif status in ("active", "evaluating"):
-            print(f"Sprint active: {title}")
-            return
-
-        else:
-            # Schema drift (missing or unrecognized status). Surface it but do not
-            # abort -- downstream sync sections (D-1 schema check, E, F) still need
-            # to run, and parallel callers cancel on non-zero exit.
-            shown = raw_status if raw_status is not None else "missing"
-            print(
-                f"tasks.md has unknown status '{shown}' -- leaving intact. "
-                "Fix the 'status:' line (active|evaluating|done|failed).",
-                file=sys.stderr,
-            )
-            return
-
-    else:
-        # C-2: tasks.md absent — clean orphan markers from backlog
-        if not BACKLOG.exists():
-            print("Backlog clear.")
-            return
-
-        content = BACKLOG.read_text(encoding="utf-8")
-        cleaned = remove_orphan_markers(content)
-        cleaned = remove_empty_headings(cleaned)
-        if cleaned != content:
-            BACKLOG.write_text(cleaned, encoding="utf-8")
-
-    # C-3: Report
-    if not BACKLOG.exists():
-        print("Backlog clear.")
+    if tasks_content is None:
+        print("No active sprint; queue is GitHub issues labeled task-queue.")
         return
 
-    queued, active = count_items(BACKLOG.read_text(encoding="utf-8"))
-    if queued == 0 and active == 0:
-        print("Backlog clear.")
+    raw_status = tasks_field(tasks_content, "status")
+    status = raw_status.lower() if raw_status else None
+    title = tasks_title(tasks_content)
+
+    if status in ("active", "evaluating"):
+        print(f"Sprint active: {title}")
+    elif status == "done":
+        append_changelog(title, sprint_summary(tasks_content))
+        TASKS.unlink()
+        print(f"Sprint '{title}' done. tasks.md removed; its PR closes the GitHub issue.")
+    elif status == "failed":
+        TASKS.unlink()
+        print(f"Sprint '{title}' failed. tasks.md removed; the GitHub issue remains open.")
     else:
-        print(f"Backlog: {queued} queued, {active} active")
+        shown = raw_status if raw_status is not None else "missing"
+        print(
+            f"tasks.md has unknown status '{shown}' -- leaving intact. "
+            "Fix the 'status:' line (active|evaluating|done|failed).",
+            file=sys.stderr,
+        )
 
 
 if __name__ == "__main__":
