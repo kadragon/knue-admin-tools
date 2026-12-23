@@ -10,9 +10,7 @@ The main function `sayu_checker` ("Reason Checker") performs these checks and
 saves the filtered results to separate Excel files.
 """
 
-import os
 import re
-from datetime import datetime
 from functools import partial
 from typing import Any
 
@@ -25,9 +23,9 @@ from ..display import print_checker_header, print_info
 from ..results import CheckerResult
 from ..utils import (
     CheckSpec,
+    SourceError,
     filter_by_time_conditions,
-    load_access_logs_cached,
-    load_merged_excel,
+    load_source,
     run_pipeline,
     save_merged_excel,
 )
@@ -133,14 +131,15 @@ def _normalize_employee_id(s: pd.Series) -> pd.Series:
 
 
 def _load_access_logs(download_dir: str) -> pd.DataFrame | None:
-    """Load and merge access log files from the download directory."""
-    file_prefix = (
-        f"{cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX}{datetime.today().strftime('%Y%m')}"
-    )
-    # Cached loader: personal_file_checker already read these same access-log files
-    # earlier in CHECKER_ORDER, so the cache is warm — avoids a full re-read.
-    merged_df = load_access_logs_cached(download_dir, file_prefix)
-    if merged_df is None:
+    """Load this month's access logs, or None if they cannot be used."""
+    try:
+        merged_df = load_source(
+            download_dir,
+            cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX,
+            cfg.PERSONAL_INFO_REPORT_BASE,
+        )
+    except SourceError as e:
+        print_info(e.reason)
         return None
 
     merged_df = merged_df.drop_duplicates()
@@ -272,26 +271,19 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
 
     Returns:
         CheckerResult: Row count of the original data and the outcome of each
-        check. A missing or unreadable input is reported as not run.
+        check.
+
+    Raises:
+        SourceError: If the input cannot be loaded or the merged workbook saved.
     """
     print_checker_header(cfg.DOWNLOAD_REASON_REPORT_BASE)
 
     config = DownloadConfig()
-    file_prefix = (
-        f"{cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX}{datetime.today().strftime('%Y%m')}"
+    df = load_source(
+        download_dir,
+        cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX,
+        cfg.DOWNLOAD_REASON_REPORT_BASE,
     )
-
-    df = load_merged_excel(download_dir, file_prefix)
-    if df is None:
-        print_info(
-            f"'{file_prefix}'로 시작하는 파일을 찾을 수 없습니다. 이 검사는 건너뜁니다."
-        )
-        return CheckerResult.skipped(
-            cfg.DOWNLOAD_REASON_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
-        )
-
-    print_info(f"{cfg.DOWNLOAD_REASON_REPORT_BASE} 원본 데이터: {len(df)}건")
-    os.makedirs(save_dir, exist_ok=True)
 
     access_log_df = _load_access_logs(download_dir)
     if access_log_df is not None:
@@ -304,7 +296,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
                 f"접속기록 교차 검증 중 오류 발생: {e}. 교차 검증 없이 진행합니다."
             )
     else:
-        print_info("접속기록 파일을 찾을 수 없어 교차 검증을 건너뜁니다.")
+        print_info("접속기록 교차 검증을 건너뜁니다.")
 
     save_merged_excel(df, save_dir, cfg.DOWNLOAD_REASON_REPORT_BASE, prev_month)
 

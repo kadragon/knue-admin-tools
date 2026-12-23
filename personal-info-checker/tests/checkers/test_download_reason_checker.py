@@ -235,7 +235,7 @@ class TestRunCheck:
     def test_run_check_with_data(self, temp_dir, sample_download_df, mocker):
         mocker.patch("src.checkers.download_reason_checker.print_checker_header")
         mocker.patch(
-            "src.checkers.download_reason_checker.load_merged_excel",
+            "src.checkers.download_reason_checker.load_source",
             return_value=sample_download_df,
         )
         mocker.patch(
@@ -265,19 +265,6 @@ class TestRunCheck:
         assert result.record_count == len(sample_download_df)
         assert not result.not_run
 
-    def test_run_check_no_data(self, temp_dir, mocker):
-        mocker.patch("src.checkers.download_reason_checker.print_checker_header")
-        mocker.patch(
-            "src.checkers.download_reason_checker.load_merged_excel",
-            return_value=None,
-        )
-
-        save_dir = temp_dir
-        result = drc.run_check("download_dir", save_dir, "202309")
-        assert result.record_count == 0
-        assert not result.outcomes
-        assert result.not_run
-
     @pytest.mark.parametrize(
         ("access_time", "expected"),
         [
@@ -299,7 +286,7 @@ class TestRunCheck:
         mocker.patch("src.checkers.download_reason_checker.print_checker_header")
         mocker.patch("src.checkers.download_reason_checker.print_info")
         mocker.patch(
-            "src.checkers.download_reason_checker.load_merged_excel",
+            "src.checkers.download_reason_checker.load_source",
             return_value=sample_download_df,
         )
         mocker.patch(
@@ -323,7 +310,7 @@ class TestRunCheck:
             "src.checkers.download_reason_checker.print_info"
         )
         mocker.patch(
-            "src.checkers.download_reason_checker.load_merged_excel",
+            "src.checkers.download_reason_checker.load_source",
             return_value=sample_download_df,
         )
         mocker.patch(
@@ -583,29 +570,8 @@ class TestEnrichWithAccessLogSummary:
 
 
 class TestLoadAccessLogs:
-    def test_returns_none_when_no_files(self, temp_dir, mocker):
-        mocker.patch(
-            "src.checkers.download_reason_checker.load_access_logs_cached",
-            return_value=None,
-        )
-        result = drc._load_access_logs(temp_dir)
-        assert result is None
-
-    def test_returns_none_on_environment_error(self, temp_dir, mocker):
-        mocker.patch(
-            "src.checkers.download_reason_checker.load_access_logs_cached",
-            return_value=None,
-        )
-        result = drc._load_access_logs(temp_dir)
-        assert result is None
-
-    def test_returns_none_when_cache_returns_none(self, temp_dir, mocker):
-        mocker.patch(
-            "src.checkers.download_reason_checker.load_access_logs_cached",
-            return_value=None,
-        )
-        result = drc._load_access_logs(temp_dir)
-        assert result is None
+    def test_returns_none_when_source_unavailable(self, temp_dir):
+        assert drc._load_access_logs(temp_dir) is None
 
     def test_happy_path_returns_deduplicated_df(self, temp_dir, mocker):
         raw_df = pd.DataFrame(
@@ -620,22 +586,12 @@ class TestLoadAccessLogs:
             }
         )
         mocker.patch(
-            "src.checkers.download_reason_checker.load_access_logs_cached",
+            "src.checkers.download_reason_checker.load_source",
             return_value=raw_df,
         )
         result = drc._load_access_logs(temp_dir)
         assert result is not None
         assert len(result) == 1
-
-    def test_searches_with_current_month_date(self, temp_dir, mocker):
-        mock_load = mocker.patch(
-            "src.checkers.download_reason_checker.load_access_logs_cached",
-            return_value=None,
-        )
-        drc._load_access_logs(temp_dir)
-        called_prefix = mock_load.call_args[0][1]
-        assert called_prefix.startswith(cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX)
-        assert len(called_prefix) == len(cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX) + 6
 
 
 class TestRunCheckErrorIsolation:
@@ -645,7 +601,7 @@ class TestRunCheckErrorIsolation:
         mocker.patch("src.checkers.download_reason_checker.print_checker_header")
         mock_info = mocker.patch("src.checkers.download_reason_checker.print_info")
         mocker.patch(
-            "src.checkers.download_reason_checker.load_merged_excel",
+            "src.checkers.download_reason_checker.load_source",
             return_value=sample_download_df,
         )
         mocker.patch(
@@ -663,3 +619,21 @@ class TestRunCheckErrorIsolation:
         assert not result.not_run
         assert len(result.outcomes) == 4
         assert any("오류 발생" in str(c) for c in mock_info.call_args_list)
+
+
+def test_unparseable_access_log_skips_only_the_cross_check(
+    tmp_path, sample_download_df, sample_personal_access_df
+):
+    month = f"{datetime.today():%Y%m}"
+    sample_download_df.to_excel(
+        tmp_path / f"{cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX}{month}.xlsx",
+        index=False,
+    )
+    sample_personal_access_df.assign(접속일시="not a date").to_excel(
+        tmp_path / f"{cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX}{month}.xlsx", index=False
+    )
+
+    result = drc.run_check(str(tmp_path), str(tmp_path), "202309")
+
+    assert len(result.outcomes) == 4
+    assert not result.not_run

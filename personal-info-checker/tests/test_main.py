@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from src import checkers, main
 from src import config as cfg
@@ -407,9 +408,7 @@ class TestHwpxIntegration:
 
 def test_rerun_reloads_changed_input(tmp_path, mocker, sample_ncmarm001_df):
     source = tmp_path / f"{cfg.NCMARM001_FILE_PREFIX}202604.xlsx"
-    mocker.patch(
-        "src.checkers.ncmarm001_checker.datetime"
-    ).today.return_value = datetime(2026, 4, 1)
+    mocker.patch("src.utils.datetime").today.return_value = datetime(2026, 4, 1)
     for rows in (2, 1):
         sample_ncmarm001_df.head(rows).to_excel(source, index=False)
         output = tmp_path / str(rows)
@@ -438,3 +437,39 @@ def test_summary_lists_unperformed_checks(tmp_path, capsys):
     assert "3개 이상 IP 사용" in summary
     assert "'IP' 컬럼을 찾을 수 없습니다" in summary
     assert cfg.PERSONAL_INFO_REPORT_BASE in summary
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        ("missing", "시작하는 파일을 찾을 수 없습니다"),
+        ("corrupt", "입력 파일을 읽지 못했습니다"),
+        ("save", "병합 파일을 저장하지 못했습니다"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("prefix", "base"),
+    [
+        (cfg.LOGIN_LOG_FILE_PREFIX, cfg.LOGIN_CHECK_REPORT_BASE),
+        (cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX, cfg.PERSONAL_INFO_REPORT_BASE),
+        (cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX, cfg.DOWNLOAD_REASON_REPORT_BASE),
+        (cfg.NCMARM001_FILE_PREFIX, cfg.NCMARM001_REPORT_BASE),
+    ],
+)
+def test_unperformed_reason_names_the_actual_failure(
+    tmp_path, mocker, sample_personal_access_df, prefix, base, failure, reason
+):
+    source = tmp_path / f"{prefix}{datetime.today():%Y%m}.xlsx"
+    if failure == "corrupt":
+        source.write_bytes(b"not a workbook")
+    elif failure == "save":
+        sample_personal_access_df.to_excel(source, index=False)
+        mocker.patch(
+            "src.utils.save_excel_with_autofit", side_effect=OSError("disk full")
+        )
+
+    result = main.discover_and_run_checkers(str(tmp_path), str(tmp_path), "202603")
+
+    (entry,) = [item for item in result.not_run if item.startswith(f"{base}: ")]
+    assert reason in entry
+    assert not [finding for finding in result.outcomes if finding[0] == base]

@@ -111,8 +111,8 @@ class TestFindExcelFiles:
         assert "test.xls" in result
 
     def test_find_excel_files_no_files(self, temp_dir):
-        result = utils._find_excel_files(temp_dir, "test")
-        assert result == []
+        with pytest.raises(OSError, match="시작하는 파일을 찾을 수 없습니다"):
+            utils._find_excel_files(temp_dir, "test")
 
     def test_find_excel_files_invalid_dir(self):
         """Test _find_excel_files with invalid directory (line 109)."""
@@ -130,10 +130,6 @@ class TestMergeAndPreprocessFiles:
         result = utils._merge_and_preprocess_files(["test.xlsx"], temp_dir)
         assert result is not None
         pd.testing.assert_frame_equal(result, sample_personal_access_df)
-
-    def test_merge_and_preprocess_files_no_files(self, temp_dir):
-        result = utils._merge_and_preprocess_files([], temp_dir)
-        assert result is None
 
     def test_merge_and_preprocess_files_xls_format(self, temp_dir, mocker):
         """Test _merge_and_preprocess_files with .xls file (line 130)."""
@@ -160,10 +156,9 @@ class TestMergeAndPreprocessFiles:
         with open(file_path, "w") as f:
             f.write("corrupt data")
 
-        result = utils._merge_and_preprocess_files(["corrupt.xlsx"], temp_dir)
+        with pytest.raises(ValueError, match="입력 파일을 읽지 못했습니다"):
+            utils._merge_and_preprocess_files(["corrupt.xlsx"], temp_dir)
 
-        # Should return None and print error
-        assert result is None
         captured = capsys.readouterr()
         assert "오류 발생" in captured.out or len(captured.out) > 0
 
@@ -212,98 +207,37 @@ class TestMergeAndPreprocessFiles:
         assert "신분번호" not in result.columns
 
 
-class TestFindAndPrepareExcelFile:
-    def test_find_and_prepare_excel_file(
+class TestLoadAndSaveSource:
+    def test_reads_only_files_of_the_current_month(
         self, temp_dir, sample_personal_access_df, mocker
     ):
-        # Mock print functions
-        mocker.patch("src.utils.print_info")
-        mocker.patch("src.utils.print_error")
+        mocker.patch("src.utils.datetime").today.return_value = datetime(2023, 9, 1)
+        for month, rows in (("202309", 3), ("202308", 1)):
+            sample_personal_access_df.head(rows).to_excel(
+                os.path.join(temp_dir, f"prefix_{month}.xlsx"), index=False
+            )
 
-        # Create test file
-        file_path = os.path.join(temp_dir, "prefix_202309.xlsx")
-        sample_personal_access_df.to_excel(file_path, index=False)
+        assert len(utils.load_source(temp_dir, "prefix_", "report")) == 3
 
-        save_dir = os.path.join(temp_dir, "save")
-        os.makedirs(save_dir)
+    def test_missing_directory_is_a_source_error(self):
+        with pytest.raises(utils.SourceError) as exc_info:
+            utils.load_source("/nonexistent", "prefix_", "report")
+        assert exc_info.value.report_base == "report"
+        assert "다운로드 디렉토리" in exc_info.value.reason
 
-        df, saved_path = utils.find_and_prepare_excel_file(
-            temp_dir, "prefix_", save_dir, "test", "202309"
-        )
-        assert df is not None
-        assert saved_path is not None
-        assert os.path.exists(saved_path)
-
-    def test_find_and_prepare_excel_file_no_files(self, temp_dir, mocker):
-        mocker.patch("src.utils.print_info")
-        save_dir = os.path.join(temp_dir, "save")
-        os.makedirs(save_dir)
-
-        df, saved_path = utils.find_and_prepare_excel_file(
-            temp_dir, "prefix_", save_dir, "test", "202309"
-        )
-        assert df is None
-        assert saved_path is None
-
-    def test_find_and_prepare_excel_file_env_error(self, mocker, capsys):
-        """Test find_and_prepare_excel_file with EnvironmentError (lines 198-200)."""
-        mocker.patch("src.utils.print_info")
-
-        # Pass invalid directory to trigger EnvironmentError
-        df, saved_path = utils.find_and_prepare_excel_file(
-            "/nonexistent", "prefix_", "/tmp", "test", "202309"
-        )
-
-        assert df is None
-        assert saved_path is None
-        captured = capsys.readouterr()
-        assert "오류" in captured.out or len(captured.out) > 0
-
-    def test_find_and_prepare_excel_file_merge_returns_none(self, temp_dir, mocker):
-        """Test when _merge_and_preprocess_files returns None (line 204)."""
-        mocker.patch("src.utils.print_info")
-
-        # Create a corrupt Excel file
-        file_path = os.path.join(temp_dir, "prefix_test.xlsx")
-        with open(file_path, "w") as f:
-            f.write("corrupt")
-
-        save_dir = os.path.join(temp_dir, "save")
-        os.makedirs(save_dir)
-
-        df, saved_path = utils.find_and_prepare_excel_file(
-            temp_dir, "prefix_", save_dir, "test", "202309"
-        )
-
-        assert df is None
-        assert saved_path is None
-
-    def test_find_and_prepare_excel_file_save_exception(
-        self, temp_dir, sample_personal_access_df, mocker, capsys
+    def test_save_failure_leaves_no_file(
+        self, temp_dir, sample_personal_access_df, mocker
     ):
-        """Test save exception in find_and_prepare_excel_file (lines 219-221)."""
-        mocker.patch("src.utils.print_info")
-
-        # Create test file
-        file_path = os.path.join(temp_dir, "prefix_test.xlsx")
-        sample_personal_access_df.to_excel(file_path, index=False)
-
-        save_dir = os.path.join(temp_dir, "save")
-        os.makedirs(save_dir)
-
-        # Mock to_excel to raise exception
         mocker.patch.object(
             pd.DataFrame, "to_excel", side_effect=Exception("Save failed")
         )
+        save_dir = os.path.join(temp_dir, "save")
 
-        df, saved_path = utils.find_and_prepare_excel_file(
-            temp_dir, "prefix_", save_dir, "test", "202309"
-        )
+        with pytest.raises(utils.SourceError, match="Save failed"):
+            utils.save_merged_excel(
+                sample_personal_access_df, save_dir, "report", "202309"
+            )
 
-        assert df is None
-        assert saved_path is None
-        captured = capsys.readouterr()
-        assert "Save failed" in captured.out
         assert not os.listdir(save_dir)
 
 
@@ -395,9 +329,7 @@ def test_save_merged_excel_reports_saved_file(tmp_path, sample_login_df, mocker)
     pd.testing.assert_frame_equal(
         pd.read_excel(path, engine="openpyxl"), sample_login_df, check_dtype=False
     )
-    info.assert_called_once_with(
-        "모든 파일을 합쳐 'login_202603.xlsx'(으)로 저장했습니다."
-    )
+    info.assert_called_with("모든 파일을 합쳐 'login_202603.xlsx'(으)로 저장했습니다.")
 
 
 @pytest.mark.parametrize(

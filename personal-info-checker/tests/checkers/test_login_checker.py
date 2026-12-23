@@ -521,7 +521,7 @@ class TestRunCheck:
     def test_run_check_with_data(self, temp_dir, sample_login_df, mocker):
         mocker.patch("src.checkers.login_checker.print_checker_header")
         mocker.patch(
-            "src.checkers.login_checker.load_merged_excel",
+            "src.checkers.login_checker.load_source",
             return_value=sample_login_df,
         )
         mocker.patch(
@@ -531,34 +531,18 @@ class TestRunCheck:
             "src.checkers.login_checker.filter_by_time_conditions",
             return_value=pd.DataFrame(),
         )
-        mocker.patch("src.checkers.login_checker.print_info")
 
         save_dir = temp_dir
         result = lc.run_check("download_dir", save_dir, "202309")
         assert result.record_count == len(sample_login_df)
         assert not result.not_run
 
-    def test_run_check_no_data(self, temp_dir, mocker):
-        mocker.patch("src.checkers.login_checker.print_checker_header")
-        mocker.patch(
-            "src.checkers.login_checker.load_merged_excel",
-            return_value=None,
-        )
-        mocker.patch("src.checkers.login_checker.print_info")
-
-        save_dir = temp_dir
-        result = lc.run_check("download_dir", save_dir, "202309")
-        assert result.record_count == 0
-        assert not result.outcomes
-        assert result.not_run
-
     def test_run_check_missing_ip_column(self, temp_dir, sample_login_df, mocker):
         mocker.patch("src.checkers.login_checker.print_checker_header")
         mocker.patch(
-            "src.checkers.login_checker.load_merged_excel",
+            "src.checkers.login_checker.load_source",
             return_value=sample_login_df.drop(columns=["IP"]),
         )
-        mocker.patch("src.checkers.login_checker.print_info")
 
         save_dir = temp_dir
         result = lc.run_check("download_dir", save_dir, "202309")

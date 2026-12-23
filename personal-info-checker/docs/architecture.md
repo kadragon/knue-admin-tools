@@ -16,7 +16,7 @@ INPUT (xls*/xlsx files in DOWNLOAD_DIR)
 |--------|------|
 | `src/main.py` | Orchestrator — discovers checkers, runs each, aggregates counts, prints summary |
 | `src/config.py` | Constants — column names, thresholds, output naming templates |
-| `src/utils.py` | File/date utilities — load_input_files(), write_output_excel(), validate_env() |
+| `src/utils.py` | File/date utilities — load_source(), save_merged_excel(), run_pipeline() |
 | `src/results.py` | `CheckerResult` — outcomes of completed checks and reasons for checks not run |
 | `src/hwpx_writer.py` | Fills the HWPX ledger template from checker outcomes |
 | `src/display.py` | Rich console output — tables, progress, summary panel |
@@ -38,7 +38,7 @@ def run_check(download_dir: str, save_dir: str, reference_date: date) -> Checker
     """
 ```
 
-The orchestrator (`src/main.py`) discovers checkers by importing `src/checkers/` and calling `run_check` on each. It merges the returned `CheckerResult` values and passes them to the HWPX ledger and the console summary; neither reads the finding workbooks back. A check that raised, or whose input is missing or unreadable, is absent from `outcomes`, so its ledger boxes stay blank instead of 정상 or 무.
+The orchestrator (`src/main.py`) discovers checkers by importing `src/checkers/` and calling `run_check` on each. It merges the returned `CheckerResult` values and passes them to the HWPX ledger and the console summary; neither reads the finding workbooks back. `load_source()` owns the month, file search, merge and per-run cache of every input, and raises `SourceError` with the reason when an input is missing or unreadable. A check that raised, or whose source raised, is absent from `outcomes`, so its ledger boxes stay blank instead of 정상 or 무.
 
 ## Data Contract
 
