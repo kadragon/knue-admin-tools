@@ -133,7 +133,19 @@ class TestCheckDownloadSayu:
         assert len(result) == 2
 
 
+def test_download_labels():
+    assert cfg.DOWNLOAD_REASON_HIGH_DOWNLOAD_COUNT_SUFFIX == "100건 이상"
+    assert cfg.DOWNLOAD_REASON_HIGH_FREQUENCY_SUFFIX == "1시간20건이상"
+
+
 class TestFilterHighDownloadUsers:
+    @pytest.mark.parametrize(("count", "expected_rows"), [(99, 0), (100, 1)])
+    def test_download_count_boundary(self, sample_download_df, count, expected_rows):
+        df = sample_download_df.iloc[:1].copy()
+        df[cfg.COL_DOWNLOAD_COUNT] = count
+
+        assert len(drc._filter_high_download_users(df)) == expected_rows
+
     def test_filter_high_download_users_above_threshold(self, sample_download_df):
         df = sample_download_df.copy()
         df["다운로드데이터수(건)"] = 50

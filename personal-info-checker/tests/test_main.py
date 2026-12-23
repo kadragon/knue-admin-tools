@@ -37,6 +37,21 @@ class TestDiscoverAndRunCheckers:
         result = main.discover_and_run_checkers("download_dir", "save_dir", "202309")
         assert result.record_count == 10
 
+    def test_attachment5_excluded_from_total(self, mocker):
+        finding = ("attachment5", "check")
+        results = {
+            "login_checker": CheckerResult(2),
+            "personal_file_checker": CheckerResult(3),
+            "download_reason_checker": CheckerResult(4),
+            "ncmarm001_checker": CheckerResult(5, {finding: True}, ["skipped check"]),
+        }
+        for name, result in results.items():
+            mocker.patch(f"src.checkers.{name}.run_check", return_value=result)
+
+        total = main.discover_and_run_checkers("d", "s", "202309")
+
+        assert total == CheckerResult(9, {finding: True}, ["skipped check"])
+
     def test_discover_and_run_checkers_no_checkers(self, mocker):
         mocker.patch("pkgutil.iter_modules", return_value=[])
 
