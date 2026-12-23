@@ -87,7 +87,7 @@ ZIP_FILE_PREFIXES = [
     NCMARM001_REPORT_BASE,
 ]
 
-# --- HWPX 보고서 생성 (report_generator.py) ---
+# --- HWPX 보고서 생성 (hwpx_writer.py) ---
 HWPX_REPORT_BASE = "[붙임1] 코러스 개인정보처리시스템 접속기록 점검 대장"
 
 
@@ -116,7 +116,7 @@ class DownloadConfig:
 
 
 def finding_filename(base: str, suffix: str, prev_month: str) -> str:
-    """Build the Excel filename used by both checkers and the HWPX collector.
+    """Build the Excel filename of a finding.
 
     Attachment 3 places the month before the finding category.
     """

@@ -12,6 +12,7 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 
 import holidays
 import openpyxl
@@ -29,6 +30,7 @@ from .display import (
     print_zip_result,
     print_zip_warning,
 )
+from .results import CheckerResult
 
 # --- KORUS Excel style constants ---
 _THIN_SIDE = Side(style="thin", color="E5E5E5")
@@ -446,7 +448,7 @@ def run_and_save_check(
     check_func: Callable[[pd.DataFrame], pd.DataFrame],
     save_path: str,
     result_description: str,
-) -> None:
+) -> bool:
     """
     Runs the check function, saves the result to an Excel file if any, and
     outputs a status message.
@@ -458,6 +460,9 @@ def run_and_save_check(
         save_path (str): The path where the result Excel file will be saved.
         result_description (str): The description to use in the output message
         when results are found or not found.
+
+    Returns:
+        bool: True if the check detected anything.
     """
     filtered_df = check_func(df)
     if not filtered_df.empty:
@@ -469,6 +474,7 @@ def run_and_save_check(
         )
     else:
         print_result(is_detected=False, description=result_description)
+    return not filtered_df.empty
 
 
 Filter = Callable[[pd.DataFrame], pd.DataFrame]
@@ -489,10 +495,18 @@ def run_pipeline(
     report_base: str,
     save_dir: str,
     prev_month: str,
-) -> None:
+) -> CheckerResult:
     """Run each CheckSpec against df and save non-empty results to save_dir."""
+    result = CheckerResult(record_count=len(df))
     for spec in checks:
         save_path = os.path.join(
             save_dir, cfg.finding_filename(report_base, spec.suffix, prev_month)
         )
-        run_and_save_check(df, spec.filter_fn, save_path, spec.description)
+        result.record(
+            (report_base, spec.suffix),
+            spec.description,
+            partial(
+                run_and_save_check, df, spec.filter_fn, save_path, spec.description
+            ),
+        )
+    return result

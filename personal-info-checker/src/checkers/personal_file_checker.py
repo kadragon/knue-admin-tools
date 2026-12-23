@@ -14,17 +14,24 @@ have sheets created per user exceeding the threshold.
 import os
 import re
 from datetime import datetime
+from functools import partial
 
 import pandas as pd
 
 from .. import config as cfg
 from ..display import print_checker_header, print_result
-from ..utils import find_and_prepare_excel_file, run_and_save_check, style_excel_file
+from ..results import CheckerResult
+from ..utils import (
+    CheckSpec,
+    find_and_prepare_excel_file,
+    run_pipeline,
+    style_excel_file,
+)
 
 _SKLSTF_PATTERN = re.compile(r"sklstfNo=([^&]*)")
 
 
-def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
+def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
     """
     Main function to check personal information access logs.
 
@@ -51,12 +58,8 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         output file naming.
 
     Returns:
-    int: The number of rows in the processed original data. Returns 0 if
-    no files are found.
-
-    Raises:
-        ValueError: If valid Excel files cannot be merged or required
-        columns are missing.
+        CheckerResult: Row count of the original data and the outcome of each
+        check. A missing or unreadable input is reported as not run.
     """
     print_checker_header(cfg.PERSONAL_INFO_REPORT_BASE)
 
@@ -73,61 +76,52 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
     )
 
     if df is None:
-        return 0
-
-    df_to_analyze = df
+        return CheckerResult.skipped(
+            cfg.PERSONAL_INFO_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
+        )
 
     # 필터 1: '인사마스터'(HR 마스터) 접근, 본인 접근 제외.
-    save_path_master = os.path.join(
-        save_dir,
-        cfg.finding_filename(
-            cfg.PERSONAL_INFO_REPORT_BASE,
-            cfg.PERSONAL_INFO_ACCESS_MASTER_SUFFIX,
-            prev_month,
-        ),
-    )
-    run_and_save_check(
-        df=df_to_analyze,
-        check_func=_filter_by_job_master_exclude_detail_id,
-        save_path=save_path_master,
-        result_description="인사마스터 타인 조회",
+    checks = [
+        CheckSpec(
+            filter_fn=_filter_by_job_master_exclude_detail_id,
+            suffix=cfg.PERSONAL_INFO_ACCESS_MASTER_SUFFIX,
+            description="인사마스터 타인 조회",
+        )
+    ]
+    result = run_pipeline(
+        df, checks, cfg.PERSONAL_INFO_REPORT_BASE, save_dir, prev_month
     )
 
-    # 필터 2: 대량의 기록을 조회하는 사용자.
-    save_path_high_views = os.path.join(
-        save_dir,
-        cfg.finding_filename(
-            cfg.PERSONAL_INFO_REPORT_BASE,
+    # 필터 2, 3: 대량의 기록을 조회하거나 저장하는 사용자.
+    for job, threshold, suffix in (
+        (
+            "조회",
+            cfg.VIEW_THRESHOLD,
             cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
-            prev_month,
         ),
-    )
-    _extract_and_save_by_job(
-        df_to_analyze,
-        save_path_high_views,
-        job="조회",
-        threshold=cfg.VIEW_THRESHOLD,
-        job_column_name=cfg.COL_JOB_PERFORMANCE,
-    )
-
-    # 필터 3: 대량의 기록을 저장하는 사용자.
-    save_path_high_saves = os.path.join(
-        save_dir,
-        cfg.finding_filename(
-            cfg.PERSONAL_INFO_REPORT_BASE,
+        (
+            "저장",
+            cfg.SAVE_THRESHOLD,
             cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX,
-            prev_month,
         ),
-    )
-    _extract_and_save_by_job(
-        df_to_analyze,
-        save_path_high_saves,
-        job="저장",
-        threshold=cfg.SAVE_THRESHOLD,
-        job_column_name=cfg.COL_JOB_PERFORMANCE,
-    )
+    ):
+        filename = cfg.finding_filename(
+            cfg.PERSONAL_INFO_REPORT_BASE, suffix, prev_month
+        )
+        result.record(
+            (cfg.PERSONAL_INFO_REPORT_BASE, suffix),
+            f"{job} {threshold}건 이상",
+            partial(
+                _extract_and_save_by_job,
+                df,
+                os.path.join(save_dir, filename),
+                job=job,
+                threshold=threshold,
+                job_column_name=cfg.COL_JOB_PERFORMANCE,
+            ),
+        )
 
-    return len(df)
+    return result
 
 
 def _filter_by_job_master_exclude_detail_id(df: pd.DataFrame) -> pd.DataFrame:
@@ -198,7 +192,7 @@ def _filter_by_job_master_exclude_detail_id(df: pd.DataFrame) -> pd.DataFrame:
 
 def _extract_and_save_by_job(
     df: pd.DataFrame, save_path: str, job: str, threshold: int, job_column_name: str
-) -> None:
+) -> bool:
     """
     Identifies users who performed a specific `job` (e.g., 'query', 'save')
     more than `threshold` times.
@@ -213,6 +207,9 @@ def _extract_and_save_by_job(
         performed to flag the user.
         job_column_name (str): The name of the column in `df` containing the job type
                                (e.g., `COL_JOB_PERFORMANCE`).
+
+    Returns:
+        bool: True if any user reached the threshold.
 
     Raises:
         ValueError: If required columns (`COL_EMPLOYEE_ID`, `COL_EMPLOYEE_NAME`,
@@ -239,7 +236,7 @@ def _extract_and_save_by_job(
 
     if not target_user_ids:
         print_result(is_detected=False, description=description)
-        return
+        return False
 
     with pd.ExcelWriter(save_path) as writer:
         for employee_id in target_user_ids:
@@ -266,3 +263,4 @@ def _extract_and_save_by_job(
         description=f"{description} ({len(target_user_ids)}명)",
         filename=os.path.basename(save_path),
     )
+    return True

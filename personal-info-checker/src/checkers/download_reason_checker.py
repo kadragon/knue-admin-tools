@@ -22,6 +22,7 @@ import pandas as pd
 from .. import config as cfg
 from ..config import DownloadConfig
 from ..display import print_checker_header, print_info
+from ..results import CheckerResult
 from ..utils import (
     CheckSpec,
     filter_by_time_conditions,
@@ -248,7 +249,7 @@ def _enrich_with_access_log_summary(
     return result
 
 
-def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
+def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
     """
     Main function to check for suspicious patterns in personal information
     download reasons.
@@ -270,8 +271,8 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         output file naming.
 
     Returns:
-        int: The number of rows in the processed original data. Returns 0 if
-        no files are found.
+        CheckerResult: Row count of the original data and the outcome of each
+        check. A missing or unreadable input is reported as not run.
     """
     print_checker_header(cfg.DOWNLOAD_REASON_REPORT_BASE)
 
@@ -285,7 +286,9 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         print_info(
             f"'{file_prefix}'로 시작하는 파일을 찾을 수 없습니다. 이 검사는 건너뜁니다."
         )
-        return 0
+        return CheckerResult.skipped(
+            cfg.DOWNLOAD_REASON_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
+        )
 
     print_info(f"{cfg.DOWNLOAD_REASON_REPORT_BASE} 원본 데이터: {len(df)}건")
     os.makedirs(save_dir, exist_ok=True)
@@ -338,9 +341,9 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         ),
     ]
 
-    run_pipeline(df, checks, cfg.DOWNLOAD_REASON_REPORT_BASE, save_dir, prev_month)
-
-    return len(df)
+    return run_pipeline(
+        df, checks, cfg.DOWNLOAD_REASON_REPORT_BASE, save_dir, prev_month
+    )
 
 
 def _check_download_sayu(df: pd.DataFrame) -> pd.DataFrame:

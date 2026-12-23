@@ -15,7 +15,7 @@ All of the following must hold before marking a change done:
 
 - [ ] All quality gates pass (ruff, mypy, bandit, pytest with ≥80% line / ≥70% branch coverage).
 - [ ] New behavior is covered by at least one test added in the RED phase.
-- [ ] Checker contract is preserved: `run_check(download_dir, save_dir, reference_date) -> int`.
+- [ ] Checker contract is preserved: `run_check(download_dir, save_dir, reference_date) -> CheckerResult`.
 - [ ] No PII appears in log output (verified by test or manual check).
 - [ ] Output file naming and encoding conventions respected.
 - [ ] Test ID traceable: test name references the feature or bug it covers.

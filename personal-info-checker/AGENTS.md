@@ -28,7 +28,8 @@ Project rules and the checks that support them.
 3. **Never log PII** — columns 사용자ID, IP주소, 다운로드사유 are PII.
    Mask or omit in logs. Bandit + PR review.
 4. **Checker contract** — every `src/checkers/*.py` exposes
-   `run_check(download_dir, save_dir, reference_date) -> int`.
+   `run_check(download_dir, save_dir, reference_date) -> CheckerResult`.
+   A check that could not run goes in `not_run`, never in `outcomes`.
    Enforced by the discovery test in `tests/test_main.py`.
 5. **Output encoding** — Excel reports use UTF-8-BOM via `src/utils.py`
    helpers. Covered by tests.

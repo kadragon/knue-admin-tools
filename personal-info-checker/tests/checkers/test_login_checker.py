@@ -532,11 +532,11 @@ class TestRunCheck:
             return_value=pd.DataFrame(),
         )
         mocker.patch("src.checkers.login_checker.print_info")
-        mocker.patch("src.checkers.login_checker.run_pipeline")
 
         save_dir = temp_dir
         result = lc.run_check("download_dir", save_dir, "202309")
-        assert result == len(sample_login_df)
+        assert result.record_count == len(sample_login_df)
+        assert not result.not_run
 
     def test_run_check_no_data(self, temp_dir, mocker):
         mocker.patch("src.checkers.login_checker.print_checker_header")
@@ -548,7 +548,9 @@ class TestRunCheck:
 
         save_dir = temp_dir
         result = lc.run_check("download_dir", save_dir, "202309")
-        assert result == 0
+        assert result.record_count == 0
+        assert not result.outcomes
+        assert result.not_run
 
     def test_run_check_missing_ip_column(self, temp_dir, sample_login_df, mocker):
         mocker.patch("src.checkers.login_checker.print_checker_header")
@@ -559,5 +561,9 @@ class TestRunCheck:
         mocker.patch("src.checkers.login_checker.print_info")
 
         save_dir = temp_dir
-        with pytest.raises(ValueError):
-            lc.run_check("download_dir", save_dir, "202309")
+        result = lc.run_check("download_dir", save_dir, "202309")
+
+        ip_switch = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_IP_SWITCH_SUFFIX)
+        assert ip_switch not in result.outcomes
+        assert len(result.outcomes) == 2
+        assert len(result.not_run) == 1

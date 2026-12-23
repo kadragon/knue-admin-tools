@@ -12,6 +12,7 @@ import openpyxl
 import pandas as pd
 import pytest
 
+from src import config as cfg
 from src import utils
 
 
@@ -397,3 +398,22 @@ def test_save_merged_excel_reports_saved_file(tmp_path, sample_login_df, mocker)
     info.assert_called_once_with(
         "모든 파일을 합쳐 'login_202603.xlsx'(으)로 저장했습니다."
     )
+
+
+@pytest.mark.parametrize(
+    ("base", "suffix", "expected"),
+    [
+        (
+            cfg.LOGIN_CHECK_REPORT_BASE,
+            cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX,
+            "[붙임2] 코러스 사용자 접근 기록(업무시간외)_202603.xlsx",
+        ),
+        (
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+            "[붙임3] 개인정보 접속 기록_202603(1000건이상조회).xlsx",
+        ),
+    ],
+)
+def test_finding_filename(base, suffix, expected):
+    assert cfg.finding_filename(base, suffix, "202603") == expected

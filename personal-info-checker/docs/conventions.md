@@ -12,7 +12,7 @@
 Google-style English for all public functions and classes:
 
 ```python
-def run_check(download_dir: str, save_dir: str, reference_date: date) -> int:
+def run_check(download_dir: str, save_dir: str, reference_date: date) -> CheckerResult:
     """Run this checker and write output file if findings exist.
 
     Args:
@@ -21,7 +21,7 @@ def run_check(download_dir: str, save_dir: str, reference_date: date) -> int:
         reference_date: Date used to name the output file.
 
     Returns:
-        Count of records inspected.
+        Record count and the outcome of each check.
     """
 ```
 
