@@ -155,13 +155,12 @@ class TestNormalAbnormalCheckboxes:
         xml = _generate(tmp_path, template_path, outcomes=_outcomes(UNAUTHORIZED_GRANT))
         assert _find_normal_abnormal(xml)[0] == ABNORMAL
 
-    def test_all_false_all_normal(self, tmp_path, template_path):
-        """When all results are False, all 19 checkboxes should be 정상."""
+    def test_clean_checks_leave_manual_boxes_blank(self, tmp_path, template_path):
         xml = _generate(tmp_path, template_path, outcomes=_outcomes())
         checkboxes = _find_normal_abnormal(xml)
         assert len(checkboxes) == 19
         for i, cb in enumerate(checkboxes):
-            assert cb == NORMAL, f"Occurrence {i} should be normal"
+            assert cb == (BLANK if i in (12, 13) else NORMAL), f"Occurrence {i}"
 
     def test_off_hours_true(self, tmp_path, template_path):
         xml = _generate(tmp_path, template_path, outcomes=_outcomes(OFF_HOURS))
@@ -169,7 +168,7 @@ class TestNormalAbnormalCheckboxes:
         for i in (5, 6, 7):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
         # Others that should stay normal
-        for i in (0, 1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18):
+        for i in (0, 1, 2, 3, 4, 8, 9, 10, 11, 14, 15, 16, 17, 18):
             assert checkboxes[i] == NORMAL, f"Occurrence {i}"
 
     def test_holiday_true(self, tmp_path, template_path):
@@ -184,21 +183,21 @@ class TestNormalAbnormalCheckboxes:
         for i in (11, 18):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
         assert checkboxes[10] == NORMAL
-        assert checkboxes[12] == NORMAL
+        assert checkboxes[12] == BLANK
 
     def test_high_volume_views_true(self, tmp_path, template_path):
         xml = _generate(tmp_path, template_path, outcomes=_outcomes(VIEWS))
         checkboxes = _find_normal_abnormal(xml)
-        for i in (12, 14):
-            assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
-        assert checkboxes[13] == NORMAL
+        assert checkboxes[12:14] == [BLANK, BLANK]
+        assert checkboxes[14] == ABNORMAL
+        assert checkboxes[16] == NORMAL
 
     def test_high_download_count_true_normal_abnormal(self, tmp_path, template_path):
         xml = _generate(tmp_path, template_path, outcomes=_outcomes(DOWNLOAD_COUNT))
         checkboxes = _find_normal_abnormal(xml)
-        for i in (13, 16):
-            assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
-        assert checkboxes[12] == NORMAL
+        assert checkboxes[12:14] == [BLANK, BLANK]
+        assert checkboxes[14] == NORMAL
+        assert checkboxes[16] == ABNORMAL
 
     def test_high_volume_saves_true(self, tmp_path, template_path):
         xml = _generate(tmp_path, template_path, outcomes=_outcomes(SAVES))
