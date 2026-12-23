@@ -11,6 +11,7 @@ import re
 import shutil
 import zipfile
 from collections.abc import Mapping
+from typing import Literal
 
 from . import config as cfg
 from .results import Finding
@@ -61,8 +62,8 @@ _INVALID_REASON = (
     cfg.DOWNLOAD_REASON_INVALID_REASON_SUFFIX,
 )
 
-# Mapping: occurrence index -> finding (or None for "always 정상")
-_NORMAL_ABNORMAL_MAP: dict[int, Finding | None] = {
+# "blank" reserves a box for manual review. None always marks it normal.
+_NORMAL_ABNORMAL_MAP: dict[int, Finding | Literal["blank"] | None] = {
     0: (cfg.NCMARM001_REPORT_BASE, cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX),
     1: None,
     2: None,
@@ -75,8 +76,8 @@ _NORMAL_ABNORMAL_MAP: dict[int, Finding | None] = {
     9: None,
     10: None,
     11: _IP_SWITCH,
-    12: _VIEWS,
-    13: _DOWNLOAD_COUNT,
+    12: "blank",
+    13: "blank",
     14: _VIEWS,
     15: _SAVES,
     16: _DOWNLOAD_COUNT,
@@ -95,7 +96,7 @@ _YU_MU_MAP: dict[int, Finding | None] = {
 def _replace_checkboxes(
     xml: str,
     pattern: re.Pattern[str],
-    mapping: Mapping[int, Finding | None],
+    mapping: Mapping[int, Finding | Literal["blank"] | None],
     outcomes: Mapping[Finding, bool],
     true_text: str,
     false_text: str,
@@ -109,6 +110,8 @@ def _replace_checkboxes(
         idx = occurrence_idx
         occurrence_idx += 1
         finding = mapping.get(idx)
+        if finding == "blank":
+            return blank_text
         if finding is None:
             return false_text  # "always normal" / "always 무"
         detected = outcomes.get(finding)
