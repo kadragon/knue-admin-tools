@@ -50,6 +50,7 @@ YU_DETECTED = "☑ 유 / □ 무"
 MU_NOT_DETECTED = "□ 유 / ☑ 무"
 
 
+UNAUTHORIZED_GRANT = (cfg.NCMARM001_REPORT_BASE, cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX)
 OFF_HOURS = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX)
 HOLIDAY = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_HOLIDAY_SUFFIX)
 IP_SWITCH = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_IP_SWITCH_SUFFIX)
@@ -82,6 +83,7 @@ INVALID_REASON = (
 def _outcomes(*detected):
     """Every ledger check completed, with only the given findings detected."""
     clear = (
+        UNAUTHORIZED_GRANT,
         OFF_HOURS,
         HOLIDAY,
         IP_SWITCH,
@@ -149,6 +151,10 @@ class TestTextReplacement:
 
 
 class TestNormalAbnormalCheckboxes:
+    def test_unauthorized_grant_detected(self, tmp_path, template_path):
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(UNAUTHORIZED_GRANT))
+        assert _find_normal_abnormal(xml)[0] == ABNORMAL
+
     def test_all_false_all_normal(self, tmp_path, template_path):
         """When all results are False, all 19 checkboxes should be 정상."""
         xml = _generate(tmp_path, template_path, outcomes=_outcomes())
@@ -313,7 +319,7 @@ def test_rerun_isolates_excel_zip_and_hwpx(tmp_path, template_path, mocker):
 
 BLANK = "□정상 / □ 비정상"
 YU_MU_BLANK = "□ 유 / □ 무"
-_ALWAYS_NORMAL = {0, 1, 2, 3, 4, 9, 10, 17}
+_ALWAYS_NORMAL = {1, 2, 3, 4, 9, 10, 17}
 
 
 @pytest.mark.parametrize("source", ["missing", "corrupt", "no_ip_column"])

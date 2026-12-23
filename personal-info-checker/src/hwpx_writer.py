@@ -63,7 +63,7 @@ _INVALID_REASON = (
 
 # Mapping: occurrence index -> finding (or None for "always 정상")
 _NORMAL_ABNORMAL_MAP: dict[int, Finding | None] = {
-    0: None,
+    0: (cfg.NCMARM001_REPORT_BASE, cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX),
     1: None,
     2: None,
     3: None,
