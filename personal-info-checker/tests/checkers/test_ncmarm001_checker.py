@@ -57,18 +57,6 @@ class TestFilterUnauthorizedGrants:
 
 
 class TestRunCheck:
-    def test_returns_0_when_no_data(self, temp_dir, monkeypatch, mocker):
-        monkeypatch.delenv("NCMARM001_AUTHORIZED_IDS", raising=False)
-        mocker.patch("src.checkers.ncmarm001_checker.print_checker_header")
-        mocker.patch(
-            "src.checkers.ncmarm001_checker.find_and_prepare_excel_file",
-            return_value=(None, None),
-        )
-
-        result = nc.run_check("download_dir", temp_dir, "202603")
-        assert result.record_count == 0
-        assert result.not_run
-
     def test_reports_unauthorized_grants(
         self, temp_dir, sample_ncmarm001_df, monkeypatch, mocker
     ):
@@ -76,8 +64,8 @@ class TestRunCheck:
         mocker.patch("src.checkers.ncmarm001_checker.print_checker_header")
         mocker.patch("src.checkers.ncmarm001_checker.print_info")
         mocker.patch(
-            "src.checkers.ncmarm001_checker.find_and_prepare_excel_file",
-            return_value=(sample_ncmarm001_df, "merged_path"),
+            "src.checkers.ncmarm001_checker.load_source",
+            return_value=sample_ncmarm001_df,
         )
 
         result = nc.run_check("download_dir", temp_dir, "202603")

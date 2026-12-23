@@ -32,7 +32,8 @@ from .display import (
 from .hwpx_writer import generate_hwpx_report
 from .results import CheckerResult
 from .utils import (
-    clear_access_log_cache,
+    SourceError,
+    clear_source_cache,
     get_prev_month_yyyymm,
     make_save_dir,
     zip_files_by_prefix,
@@ -87,6 +88,9 @@ def discover_and_run_checkers(
                 print_error(f"'{module_name}' 모듈에서 {reason}")
                 total.add(CheckerResult.skipped(module_name, reason))
 
+        except SourceError as e:
+            print_info(f"{e.reason} 이 검사는 건너뜁니다.")
+            total.add(CheckerResult.skipped(e.report_base, e.reason))
         except Exception as e:
             print_error(f"'{module_name}' 검사 중 예상치 못한 오류 발생: {e}")
             total.add(CheckerResult.skipped(module_name, str(e)))
@@ -111,7 +115,7 @@ def _run_inspection(
     Runs the inspection workflow: prints info, discovers/runs checkers,
     zips results, and prints summary.
     """
-    clear_access_log_cache()
+    clear_source_cache()
     print_header(f"개인정보 처리 현황 자동 점검 ({prev_month_str}월분)")
     print_info(f"원본 데이터 경로: {download_dir}")
     print_info(f"결과 저장 경로: {reports_save_dir}")

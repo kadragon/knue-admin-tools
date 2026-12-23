@@ -191,11 +191,20 @@ def style_excel_file(path: str) -> None:
     wb.close()
 
 
+class SourceError(Exception):
+    """A checker's source could not be loaded or its merged workbook saved."""
+
+    def __init__(self, report_base: str, reason: str) -> None:
+        super().__init__(reason)
+        self.report_base = report_base
+        self.reason = reason
+
+
 def _find_excel_files(download_dir: str, file_prefix: str) -> list[str]:
     """Finds a list of Excel files in the specified directory based on prefix
     and extension."""
     if not download_dir or not os.path.isdir(download_dir):
-        raise EnvironmentError(f"다운로드 디렉토리를 찾을 수 없습니다: {download_dir}")
+        raise OSError(f"다운로드 디렉토리를 찾을 수 없습니다: {download_dir}")
 
     matched_files = [
         f
@@ -204,12 +213,14 @@ def _find_excel_files(download_dir: str, file_prefix: str) -> list[str]:
     ]
     # Log count only — raw filenames must not be logged (PIPA compliance)
     print_info(f"파일 검색: '{file_prefix}' 접두사 파일 {len(matched_files)}개 발견")
+    if not matched_files:
+        raise OSError(f"'{file_prefix}'로 시작하는 파일을 찾을 수 없습니다.")
     return matched_files
 
 
 def _merge_and_preprocess_files(
     excel_files: list[str], download_dir: str
-) -> pd.DataFrame | None:
+) -> pd.DataFrame:
     """Reads the list of Excel files, merges them into a single DataFrame,
     and preprocesses it."""
     all_dfs = []
@@ -225,10 +236,7 @@ def _merge_and_preprocess_files(
             all_dfs.append(df)
         except Exception as e:
             print_error(f"'{file_name}' 파일 처리 중 오류 발생: {e}")
-            return None
-
-    if not all_dfs:
-        return None
+            raise ValueError(f"입력 파일을 읽지 못했습니다: {e}") from e
 
     merged_df = pd.concat(all_dfs, ignore_index=True)
 
@@ -244,7 +252,14 @@ def _merge_and_preprocess_files(
 
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
     if cfg.COL_ACCESS_TIME in merged_df.columns:
-        merged_df[cfg.COL_ACCESS_TIME] = pd.to_datetime(merged_df[cfg.COL_ACCESS_TIME])
+        try:
+            merged_df[cfg.COL_ACCESS_TIME] = pd.to_datetime(
+                merged_df[cfg.COL_ACCESS_TIME]
+            )
+        except Exception as e:
+            raise ValueError(
+                f"'{cfg.COL_ACCESS_TIME}' 값을 날짜로 읽지 못했습니다: {e}"
+            ) from e
 
     # "교번" 또는 "신분번호" 컬럼을 "교직원ID"로 표준화
     has_gyobeon = "교번" in merged_df.columns
@@ -263,105 +278,53 @@ def _merge_and_preprocess_files(
     return merged_df
 
 
-_ACCESS_LOG_CACHE: dict[tuple[str, str], pd.DataFrame] = {}
+_SOURCE_CACHE: dict[tuple[str, str], pd.DataFrame] = {}
 
 
-def load_access_logs_cached(download_dir: str, file_prefix: str) -> pd.DataFrame | None:
-    """Load and merge access log files; cache by (download_dir, file_prefix)."""
-    key = (download_dir, file_prefix)
-    if key in _ACCESS_LOG_CACHE:
-        return _ACCESS_LOG_CACHE[key].copy()
-    try:
-        excel_files = _find_excel_files(download_dir, file_prefix)
-    except EnvironmentError as e:
-        # Match load_merged_excel: a missing/unreadable dir is a skip, not a crash.
-        print_info(str(e))
-        return None
-    if not excel_files:
-        return None
-    merged = _merge_and_preprocess_files(excel_files, download_dir)
-    if merged is None:
-        return None
-    _ACCESS_LOG_CACHE[key] = merged
-    return merged.copy()
+def load_source(download_dir: str, file_prefix: str, report_base: str) -> pd.DataFrame:
+    """Load this month's downloads of one log as a single standardized frame.
 
+    KORUS exports carry the month they were downloaded, so the current YYYYMM is
+    appended to ``file_prefix``. Each source is read once per inspection; callers
+    get their own copy.
 
-def clear_access_log_cache() -> None:
-    """Discard cached input frames between inspections."""
-    _ACCESS_LOG_CACHE.clear()
-
-
-def load_merged_excel(download_dir: str, file_prefix: str) -> pd.DataFrame | None:
-    """Find and merge Excel files with the given prefix. No side effects.
-
-    Returns None if no matching files are found or if any file fails to load.
+    Raises:
+        SourceError: If the files are missing, unreadable, or cannot be parsed.
     """
-    try:
-        excel_files = _find_excel_files(download_dir, file_prefix)
-    except EnvironmentError as e:
-        print_info(str(e))
-        return None
+    month_prefix = f"{file_prefix}{datetime.today().strftime('%Y%m')}"
+    key = (download_dir, month_prefix)
+    if key not in _SOURCE_CACHE:
+        try:
+            excel_files = _find_excel_files(download_dir, month_prefix)
+            _SOURCE_CACHE[key] = _merge_and_preprocess_files(excel_files, download_dir)
+        except Exception as e:
+            raise SourceError(report_base, str(e)) from e
+    return _SOURCE_CACHE[key].copy()
 
-    if not excel_files:
-        return None
 
-    return _merge_and_preprocess_files(excel_files, download_dir)
+def clear_source_cache() -> None:
+    """Discard cached input frames between inspections."""
+    _SOURCE_CACHE.clear()
 
 
 def save_merged_excel(
     df: pd.DataFrame, save_dir: str, report_base: str, prev_month: str
 ) -> str:
-    """Write the monthly source workbook and return its path."""
+    """Write the monthly source workbook and return its path.
+
+    Raises:
+        SourceError: If the workbook cannot be written.
+    """
+    print_info(f"{report_base} 원본 데이터: {len(df)}건")
     filename = f"{report_base}_{prev_month}.xlsx"
     path = os.path.join(save_dir, filename)
-    save_excel_with_autofit(df, path)
+    try:
+        os.makedirs(save_dir, exist_ok=True)
+        save_excel_with_autofit(df, path)
+    except Exception as e:
+        raise SourceError(report_base, f"병합 파일을 저장하지 못했습니다: {e}") from e
     print_info(f"모든 파일을 합쳐 '{filename}'(으)로 저장했습니다.")
     return path
-
-
-def find_and_prepare_excel_file(
-    download_dir: str,
-    file_prefix: str,
-    save_dir: str,
-    output_file_basename: str,
-    prev_month: str,
-) -> tuple[pd.DataFrame | None, str | None]:
-    """
-    Finds, merges, preprocesses, and saves Excel files from the specified folder.
-
-    This function performs the following:
-    1. Uses `load_access_logs_cached` to find, merge, and cache relevant files.
-    2. Saves the merged DataFrame as an intermediate result.
-    """
-    try:
-        excel_files = _find_excel_files(download_dir, file_prefix)
-    except EnvironmentError as e:
-        print_error(str(e))
-        return None, None
-
-    if not excel_files:
-        print_info(
-            f"'{file_prefix}'로 시작하는 파일을 찾을 수 없습니다. 이 검사는 건너뜁니다."
-        )
-        return None, None
-
-    merged_df = load_access_logs_cached(download_dir, file_prefix)
-    if merged_df is None:
-        print_info("파일 병합/전처리에 실패했습니다. 이 검사는 건너뜁니다.")
-        return None, None
-
-    print_info(f"{output_file_basename} 원본 데이터: {len(merged_df)}건")
-
-    os.makedirs(save_dir, exist_ok=True)
-    try:
-        destination_save_path = save_merged_excel(
-            merged_df, save_dir, output_file_basename, prev_month
-        )
-    except Exception as e:
-        print_error(f"병합된 파일 저장 중 오류 발생: {e}")
-        return None, None
-
-    return merged_df, destination_save_path
 
 
 def zip_files_by_prefix(target_dir: str, prefix_list: list[str]) -> None:

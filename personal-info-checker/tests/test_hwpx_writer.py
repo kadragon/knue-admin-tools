@@ -276,9 +276,7 @@ def test_rerun_isolates_excel_zip_and_hwpx(tmp_path, template_path, mocker):
     mocker.patch.object(main, "download_dir", str(tmp_path))
     mocker.patch.object(main, "base_save_dir", str(output))
     mocker.patch.object(main, "get_prev_month_yyyymm", return_value="202603")
-    mocker.patch(
-        "src.checkers.login_checker.datetime"
-    ).today.return_value = pd.Timestamp("2026-04-01")
+    mocker.patch("src.utils.datetime").today.return_value = pd.Timestamp("2026-04-01")
     Path(template_path).rename(tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx")
     source = tmp_path / f"{cfg.LOGIN_LOG_FILE_PREFIX}202604.xlsx"
     month = output / "202603"

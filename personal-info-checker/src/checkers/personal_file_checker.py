@@ -13,7 +13,6 @@ have sheets created per user exceeding the threshold.
 
 import os
 import re
-from datetime import datetime
 from functools import partial
 
 import pandas as pd
@@ -23,8 +22,9 @@ from ..display import print_checker_header, print_result
 from ..results import CheckerResult
 from ..utils import (
     CheckSpec,
-    find_and_prepare_excel_file,
+    load_source,
     run_pipeline,
+    save_merged_excel,
     style_excel_file,
 )
 
@@ -59,26 +59,19 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
 
     Returns:
         CheckerResult: Row count of the original data and the outcome of each
-        check. A missing or unreadable input is reported as not run.
+        check.
+
+    Raises:
+        SourceError: If the input cannot be loaded or the merged workbook saved.
     """
     print_checker_header(cfg.PERSONAL_INFO_REPORT_BASE)
 
-    file_prefix = (
-        f"{cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX}{datetime.today().strftime('%Y%m')}"
-    )
-
-    df, _ = find_and_prepare_excel_file(
+    df = load_source(
         download_dir,
-        file_prefix,
-        save_dir,
+        cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX,
         cfg.PERSONAL_INFO_REPORT_BASE,
-        prev_month,
     )
-
-    if df is None:
-        return CheckerResult.skipped(
-            cfg.PERSONAL_INFO_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
-        )
+    save_merged_excel(df, save_dir, cfg.PERSONAL_INFO_REPORT_BASE, prev_month)
 
     # 필터 1: '인사마스터'(HR 마스터) 접근, 본인 접근 제외.
     checks = [

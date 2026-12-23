@@ -10,8 +10,6 @@ to separate Excel files.
 """
 
 import logging
-import os
-from datetime import datetime
 from functools import partial
 
 import numpy as np
@@ -19,12 +17,12 @@ import pandas as pd
 
 from .. import config as cfg
 from ..config import LoginConfig
-from ..display import print_checker_header, print_info
+from ..display import print_checker_header
 from ..results import CheckerResult
 from ..utils import (
     CheckSpec,
     filter_by_time_conditions,
-    load_merged_excel,
+    load_source,
     run_pipeline,
     save_merged_excel,
 )
@@ -51,24 +49,17 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
 
     Returns:
         CheckerResult: Row count of the original data and the outcome of each
-        check. A missing or unreadable input is reported as not run.
+        check.
+
+    Raises:
+        SourceError: If the input cannot be loaded or the merged workbook saved.
     """
     print_checker_header(cfg.LOGIN_CHECK_REPORT_BASE)
 
     config = LoginConfig()
-    file_prefix = f"{cfg.LOGIN_LOG_FILE_PREFIX}{datetime.today().strftime('%Y%m')}"
-
-    df = load_merged_excel(download_dir, file_prefix)
-    if df is None:
-        print_info(
-            f"'{file_prefix}'로 시작하는 파일을 찾을 수 없습니다. 이 검사는 건너뜁니다."
-        )
-        return CheckerResult.skipped(
-            cfg.LOGIN_CHECK_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
-        )
-
-    print_info(f"{cfg.LOGIN_CHECK_REPORT_BASE} 원본 데이터: {len(df)}건")
-    os.makedirs(save_dir, exist_ok=True)
+    df = load_source(
+        download_dir, cfg.LOGIN_LOG_FILE_PREFIX, cfg.LOGIN_CHECK_REPORT_BASE
+    )
     save_merged_excel(df, save_dir, cfg.LOGIN_CHECK_REPORT_BASE, prev_month)
 
     _off_hours = partial(

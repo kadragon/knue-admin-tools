@@ -171,8 +171,8 @@ class TestRunCheck:
     def test_run_check_with_data(self, temp_dir, sample_personal_access_df, mocker):
         mocker.patch("src.checkers.personal_file_checker.print_checker_header")
         mocker.patch(
-            "src.checkers.personal_file_checker.find_and_prepare_excel_file",
-            return_value=(sample_personal_access_df, "path"),
+            "src.checkers.personal_file_checker.load_source",
+            return_value=sample_personal_access_df,
         )
         mocker.patch(
             "src.checkers.personal_file_checker._filter_by_job_master_exclude_detail_id",
@@ -189,8 +189,8 @@ class TestRunCheck:
         self, temp_dir, sample_personal_access_df, mocker
     ):
         mocker.patch(
-            "src.checkers.personal_file_checker.find_and_prepare_excel_file",
-            return_value=(sample_personal_access_df, "path"),
+            "src.checkers.personal_file_checker.load_source",
+            return_value=sample_personal_access_df,
         )
         mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
 
@@ -202,16 +202,3 @@ class TestRunCheck:
             (base, cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX): True,
             (base, cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX): False,
         }
-
-    def test_run_check_no_data(self, temp_dir, mocker):
-        mocker.patch("src.checkers.personal_file_checker.print_checker_header")
-        mocker.patch(
-            "src.checkers.personal_file_checker.find_and_prepare_excel_file",
-            return_value=(None, None),
-        )
-
-        save_dir = temp_dir
-        result = pfc.run_check("download_dir", save_dir, "202309")
-        assert result.record_count == 0
-        assert not result.outcomes
-        assert result.not_run

@@ -4,14 +4,14 @@ from datetime import datetime
 import pandas as pd
 import pytest
 
-from src.utils import clear_access_log_cache
+from src.utils import clear_source_cache
 
 
 @pytest.fixture(autouse=True)
 def _reset_access_log_cache():
-    clear_access_log_cache()
+    clear_source_cache()
     yield
-    clear_access_log_cache()
+    clear_source_cache()
 
 
 @pytest.fixture

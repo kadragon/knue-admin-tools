@@ -9,31 +9,20 @@ which is used verbatim as a filename token.
 """
 
 import os
-from datetime import datetime
 
 import pandas as pd
 
 from .. import config as cfg
 from ..display import print_checker_header, print_info
 from ..results import CheckerResult
-from ..utils import CheckSpec, find_and_prepare_excel_file, run_pipeline
+from ..utils import CheckSpec, load_source, run_pipeline, save_merged_excel
 
 
 def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
     print_checker_header(cfg.NCMARM001_REPORT_BASE)
 
-    file_prefix = f"{cfg.NCMARM001_FILE_PREFIX}{datetime.today().strftime('%Y%m')}"
-    df, _ = find_and_prepare_excel_file(
-        download_dir,
-        file_prefix,
-        save_dir,
-        cfg.NCMARM001_REPORT_BASE,
-        prev_month,
-    )
-    if df is None:
-        return CheckerResult.skipped(
-            cfg.NCMARM001_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
-        )
+    df = load_source(download_dir, cfg.NCMARM001_FILE_PREFIX, cfg.NCMARM001_REPORT_BASE)
+    save_merged_excel(df, save_dir, cfg.NCMARM001_REPORT_BASE, prev_month)
 
     allowlist = _load_allowlist()
     print_info(f"승인된 ID 수: {len(allowlist)}건")
