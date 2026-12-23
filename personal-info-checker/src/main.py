@@ -14,6 +14,7 @@ This script is designed to be executed as the application's primary entry point.
 import importlib
 import os
 import pkgutil
+from dataclasses import replace
 from datetime import datetime
 from types import ModuleType
 
@@ -80,7 +81,11 @@ def discover_and_run_checkers(
             checker_func = getattr(module, checker_func_name, None)
 
             if callable(checker_func):
-                total.add(checker_func(download_dir, reports_save_dir, prev_month_str))
+                result = checker_func(download_dir, reports_save_dir, prev_month_str)
+                if module_name == "ncmarm001_checker":
+                    # Both summaries count only attachments 2–4.
+                    result = replace(result, record_count=0)
+                total.add(result)
             else:
                 reason = (
                     f"'{checker_func_name}' 함수를 찾을 수 없거나 실행할 수 없습니다."

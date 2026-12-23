@@ -319,7 +319,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
         CheckSpec(
             filter_fn=partial(_filter_high_download_users, config=config),
             suffix=cfg.DOWNLOAD_REASON_HIGH_DOWNLOAD_COUNT_SUFFIX,
-            description=f"다운로드 {config.count_threshold}건 초과",
+            description=f"다운로드 {config.count_threshold}건 이상",
         ),
         CheckSpec(
             filter_fn=partial(_filter_high_freq_download, config=config),
@@ -372,7 +372,7 @@ def _filter_high_download_users(
     config: DownloadConfig | None = None,
 ) -> pd.DataFrame:
     """
-    Filters users whose total download record count exceeds the defined threshold.
+    Filters users whose total download record count meets or exceeds the threshold.
 
     Parameters:
         df (pd.DataFrame): DataFrame containing download records. Expected columns:
@@ -383,8 +383,7 @@ def _filter_high_download_users(
 
     Returns:
         pd.DataFrame: DataFrame containing all download records of users
-        exceeding the threshold,
-                      sorted by employee ID and access time.
+        meeting or exceeding the threshold, sorted by employee ID and access time.
 
     Raises:
         ValueError: If the `COL_DOWNLOAD_COUNT` column is missing.
