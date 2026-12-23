@@ -15,10 +15,11 @@ import pandas as pd
 
 from .. import config as cfg
 from ..display import print_checker_header, print_info
-from ..utils import find_and_prepare_excel_file, run_and_save_check
+from ..results import CheckerResult
+from ..utils import CheckSpec, find_and_prepare_excel_file, run_pipeline
 
 
-def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
+def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
     print_checker_header(cfg.NCMARM001_REPORT_BASE)
 
     file_prefix = f"{cfg.NCMARM001_FILE_PREFIX}{datetime.today().strftime('%Y%m')}"
@@ -30,26 +31,21 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         prev_month,
     )
     if df is None:
-        return 0
+        return CheckerResult.skipped(
+            cfg.NCMARM001_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
+        )
 
     allowlist = _load_allowlist()
     print_info(f"승인된 ID 수: {len(allowlist)}건")
 
-    save_path = os.path.join(
-        save_dir,
-        cfg.finding_filename(
-            cfg.NCMARM001_REPORT_BASE,
-            cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX,
-            prev_month,
-        ),
-    )
-    run_and_save_check(
-        df=df,
-        check_func=lambda d: _filter_unauthorized_grants(d, allowlist),
-        save_path=save_path,
-        result_description="승인 없는 권한 상승",
-    )
-    return len(df)
+    checks = [
+        CheckSpec(
+            filter_fn=lambda d: _filter_unauthorized_grants(d, allowlist),
+            suffix=cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX,
+            description="승인 없는 권한 상승",
+        )
+    ]
+    return run_pipeline(df, checks, cfg.NCMARM001_REPORT_BASE, save_dir, prev_month)
 
 
 def _load_allowlist() -> frozenset[str]:

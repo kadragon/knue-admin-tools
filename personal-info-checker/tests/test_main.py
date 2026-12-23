@@ -14,7 +14,7 @@ import pandas as pd
 
 from src import checkers, main
 from src import config as cfg
-from src.report_generator import CheckResults
+from src.results import CheckerResult
 
 
 class TestDiscoverAndRunCheckers:
@@ -26,7 +26,7 @@ class TestDiscoverAndRunCheckers:
 
         # Mock importlib
         mock_module = mocker.MagicMock()
-        mock_func = mocker.MagicMock(return_value=10)
+        mock_func = mocker.MagicMock(return_value=CheckerResult(10))
         mock_module.__dict__ = {"run_check": mock_func}
         mocker.patch("importlib.import_module", return_value=mock_module)
 
@@ -34,13 +34,13 @@ class TestDiscoverAndRunCheckers:
         mocker.patch.object(main, "getattr", return_value=mock_func, create=True)
 
         result = main.discover_and_run_checkers("download_dir", "save_dir", "202309")
-        assert result == 10
+        assert result.record_count == 10
 
     def test_discover_and_run_checkers_no_checkers(self, mocker):
         mocker.patch("pkgutil.iter_modules", return_value=[])
 
         result = main.discover_and_run_checkers("download_dir", "save_dir", "202309")
-        assert result == 0
+        assert result == CheckerResult()
 
     def test_discover_and_run_checkers_invalid_module(self, mocker):
         mock_module_info = mocker.MagicMock()
@@ -51,7 +51,7 @@ class TestDiscoverAndRunCheckers:
         mocker.patch.object(main, "print_error")
 
         result = main.discover_and_run_checkers("download_dir", "save_dir", "202309")
-        assert result == 0
+        assert result == CheckerResult()
 
     def test_discover_and_run_checkers_no_run_check(self, mocker):
         mock_module_info = mocker.MagicMock()
@@ -64,7 +64,8 @@ class TestDiscoverAndRunCheckers:
         mocker.patch.object(main, "print_error")
 
         result = main.discover_and_run_checkers("download_dir", "save_dir", "202309")
-        assert result == 0
+        assert result.record_count == 0
+        assert len(result.not_run) == 1
 
     def test_discover_and_run_checkers_none_return(self, mocker):
         mock_module_info = mocker.MagicMock()
@@ -78,7 +79,8 @@ class TestDiscoverAndRunCheckers:
         mocker.patch.object(main, "getattr", return_value=mock_func, create=True)
 
         result = main.discover_and_run_checkers("download_dir", "save_dir", "202309")
-        assert result == 0
+        assert result.record_count == 0
+        assert len(result.not_run) == 1
 
     def test_discover_and_run_checkers_exception_during_execution(self, mocker, capsys):
         """Test exception handling during checker execution (lines 69-70)."""
@@ -95,7 +97,8 @@ class TestDiscoverAndRunCheckers:
         result = main.discover_and_run_checkers("download_dir", "save_dir", "202309")
 
         # Should handle exception and return 0
-        assert result == 0
+        assert result.record_count == 0
+        assert len(result.not_run) == 1
 
         # Verify error message was output (check captured output)
         captured = capsys.readouterr()
@@ -125,7 +128,7 @@ class TestDiscoverAndRunCheckers:
 
             def run_check(*_):
                 call_order.append(name)
-                return 1
+                return CheckerResult(1)
 
             mod.run_check = run_check
             return mod
@@ -171,7 +174,7 @@ class TestDiscoverAndRunCheckers:
 
             def run_check(*_):
                 call_order.append(name)
-                return 1
+                return CheckerResult(1)
 
             mod.run_check = run_check
             return mod
@@ -261,7 +264,10 @@ class TestMain:
         mocker.patch("src.main.make_save_dir", return_value=str(save_dir))
         mocker.patch("src.main.print_header")
         mocker.patch("src.main.print_info")
-        mocker.patch("src.main.discover_and_run_checkers", return_value=100)
+        mocker.patch(
+            "src.main.discover_and_run_checkers",
+            return_value=CheckerResult(100),
+        )
         mocker.patch("src.main.print_zip_header")
 
         # Make zip_files_by_prefix raise an exception
@@ -296,19 +302,17 @@ class TestHwpxIntegration:
 
         mocker.patch("src.main.print_header")
         mocker.patch("src.main.print_info")
-        mocker.patch("src.main.discover_and_run_checkers", return_value=181273)
+        mocker.patch(
+            "src.main.discover_and_run_checkers",
+            return_value=CheckerResult(181273),
+        )
         mocker.patch("src.main.print_zip_header")
         mocker.patch("src.main.zip_files_by_prefix")
         mocker.patch("src.main.print_summary")
-        mock_collect = mocker.patch(
-            "src.main.collect_check_results",
-            return_value=CheckResults(),
-        )
         mock_generate = mocker.patch("src.main.generate_hwpx_report")
 
         main._run_inspection(download_dir, save_dir, "202603")
 
-        mock_collect.assert_called_once_with(save_dir, "202603")
         mock_generate.assert_called_once()
         call_kwargs = mock_generate.call_args
         assert call_kwargs[1]["log_count"] == 181273 or call_kwargs[0][3] == 181273
@@ -322,7 +326,10 @@ class TestHwpxIntegration:
 
         mocker.patch("src.main.print_header")
         mocker.patch("src.main.print_info")
-        mocker.patch("src.main.discover_and_run_checkers", return_value=100)
+        mocker.patch(
+            "src.main.discover_and_run_checkers",
+            return_value=CheckerResult(100),
+        )
         mocker.patch("src.main.print_zip_header")
         mocker.patch("src.main.zip_files_by_prefix")
         mocker.patch("src.main.print_summary")
@@ -344,14 +351,13 @@ class TestHwpxIntegration:
 
         mocker.patch("src.main.print_header")
         mocker.patch("src.main.print_info")
-        mocker.patch("src.main.discover_and_run_checkers", return_value=5000)
+        mocker.patch(
+            "src.main.discover_and_run_checkers",
+            return_value=CheckerResult(5000),
+        )
         mocker.patch("src.main.print_zip_header")
         mocker.patch("src.main.zip_files_by_prefix")
         mocker.patch("src.main.print_summary")
-        mocker.patch(
-            "src.main.collect_check_results",
-            return_value=CheckResults(),
-        )
         mock_generate = mocker.patch("src.main.generate_hwpx_report")
 
         main._run_inspection(download_dir, save_dir, "202603")
@@ -380,14 +386,13 @@ class TestHwpxIntegration:
 
         mocker.patch("src.main.print_header")
         mocker.patch("src.main.print_info")
-        mocker.patch("src.main.discover_and_run_checkers", return_value=100)
+        mocker.patch(
+            "src.main.discover_and_run_checkers",
+            return_value=CheckerResult(100),
+        )
         mocker.patch("src.main.print_zip_header")
         mocker.patch("src.main.zip_files_by_prefix")
         mocker.patch("src.main.print_summary")
-        mocker.patch(
-            "src.main.collect_check_results",
-            return_value=CheckResults(),
-        )
         mocker.patch(
             "src.main.generate_hwpx_report",
             side_effect=Exception("HWPX write failed"),
@@ -402,9 +407,9 @@ class TestHwpxIntegration:
 
 def test_rerun_reloads_changed_input(tmp_path, mocker, sample_ncmarm001_df):
     source = tmp_path / f"{cfg.NCMARM001_FILE_PREFIX}202604.xlsx"
-    mocker.patch("src.checkers.ncmarm001_checker.datetime").today.return_value = (
-        datetime(2026, 4, 1)
-    )
+    mocker.patch(
+        "src.checkers.ncmarm001_checker.datetime"
+    ).today.return_value = datetime(2026, 4, 1)
     for rows in (2, 1):
         sample_ncmarm001_df.head(rows).to_excel(source, index=False)
         output = tmp_path / str(rows)
@@ -412,3 +417,24 @@ def test_rerun_reloads_changed_input(tmp_path, mocker, sample_ncmarm001_df):
         main._run_inspection(str(tmp_path), str(output), "202603")
         merged = output / f"{cfg.NCMARM001_REPORT_BASE}_202603.xlsx"
         assert len(pd.read_excel(merged, engine="openpyxl")) == rows
+
+
+def test_summary_lists_unperformed_checks(tmp_path, capsys):
+    source = tmp_path / f"{cfg.LOGIN_LOG_FILE_PREFIX}{datetime.today():%Y%m}.xlsx"
+    pd.DataFrame(
+        {
+            cfg.COL_EMPLOYEE_ID: ["example"],
+            cfg.COL_ACCESS_TIME: [datetime(2026, 3, 10, 10)],
+        }
+    ).to_excel(source, index=False)
+    output = tmp_path / "reports"
+    output.mkdir()
+
+    main._run_inspection(str(tmp_path), str(output), "202603")
+
+    summary = capsys.readouterr().out.split("작업 완료")[-1]
+    assert "모든 작업이 완료되었습니다" not in summary
+    assert "점검하지 못한 항목" in summary
+    assert "3개 이상 IP 사용" in summary
+    assert "'IP' 컬럼을 찾을 수 없습니다" in summary
+    assert cfg.PERSONAL_INFO_REPORT_BASE in summary

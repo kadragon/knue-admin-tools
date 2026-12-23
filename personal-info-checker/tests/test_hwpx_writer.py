@@ -12,7 +12,6 @@ import pytest
 from src import config as cfg
 from src import main
 from src.hwpx_writer import generate_hwpx_report
-from src.report_generator import CheckResults, collect_check_results
 from src.utils import CheckSpec, run_pipeline
 
 # Template default values (must match _TEMPLATE_* constants in hwpx_writer.py)
@@ -51,6 +50,51 @@ YU_DETECTED = "☑ 유 / □ 무"
 MU_NOT_DETECTED = "□ 유 / ☑ 무"
 
 
+OFF_HOURS = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX)
+HOLIDAY = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_HOLIDAY_SUFFIX)
+IP_SWITCH = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_IP_SWITCH_SUFFIX)
+VIEWS = (
+    cfg.PERSONAL_INFO_REPORT_BASE,
+    cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+)
+SAVES = (
+    cfg.PERSONAL_INFO_REPORT_BASE,
+    cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX,
+)
+DOWNLOAD_COUNT = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_HIGH_DOWNLOAD_COUNT_SUFFIX,
+)
+DOWNLOAD_FREQ = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_HIGH_FREQUENCY_SUFFIX,
+)
+DOWNLOAD_OFF_HOURS = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_OFF_HOURS_SUFFIX,
+)
+INVALID_REASON = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_INVALID_REASON_SUFFIX,
+)
+
+
+def _outcomes(*detected):
+    """Every ledger check completed, with only the given findings detected."""
+    clear = (
+        OFF_HOURS,
+        HOLIDAY,
+        IP_SWITCH,
+        VIEWS,
+        SAVES,
+        DOWNLOAD_COUNT,
+        DOWNLOAD_FREQ,
+        DOWNLOAD_OFF_HOURS,
+        INVALID_REASON,
+    )
+    return dict.fromkeys(clear, False) | dict.fromkeys(detected, True)
+
+
 def _read_section_xml(hwpx_path: str) -> str:
     with zipfile.ZipFile(hwpx_path, "r") as z:
         return z.read("Contents/section0.xml").decode("utf-8")
@@ -74,7 +118,7 @@ def _generate(tmp_path, tpl_path, **kwargs):
         "inspection_date": "2026. 5. 1.",
         "log_count": 200000,
         "target_month_label": "(2026년 4월) ",
-        "results": CheckResults(),
+        "outcomes": _outcomes(),
     }
     defaults.update(kwargs)
     generate_hwpx_report(**defaults)
@@ -107,14 +151,14 @@ class TestTextReplacement:
 class TestNormalAbnormalCheckboxes:
     def test_all_false_all_normal(self, tmp_path, template_path):
         """When all results are False, all 19 checkboxes should be 정상."""
-        xml = _generate(tmp_path, template_path, results=CheckResults())
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes())
         checkboxes = _find_normal_abnormal(xml)
         assert len(checkboxes) == 19
         for i, cb in enumerate(checkboxes):
             assert cb == NORMAL, f"Occurrence {i} should be normal"
 
     def test_off_hours_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(off_hours=True))
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(OFF_HOURS))
         checkboxes = _find_normal_abnormal(xml)
         for i in (5, 6, 7):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
@@ -123,13 +167,13 @@ class TestNormalAbnormalCheckboxes:
             assert checkboxes[i] == NORMAL, f"Occurrence {i}"
 
     def test_holiday_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(holiday=True))
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(HOLIDAY))
         checkboxes = _find_normal_abnormal(xml)
         assert checkboxes[8] == ABNORMAL
         assert checkboxes[7] == NORMAL  # adjacent, should stay normal
 
     def test_ip_switch_true(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, results=CheckResults(ip_switch=True))
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(IP_SWITCH))
         checkboxes = _find_normal_abnormal(xml)
         for i in (11, 18):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
@@ -137,27 +181,21 @@ class TestNormalAbnormalCheckboxes:
         assert checkboxes[12] == NORMAL
 
     def test_high_volume_views_true(self, tmp_path, template_path):
-        xml = _generate(
-            tmp_path, template_path, results=CheckResults(high_volume_views=True)
-        )
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(VIEWS))
         checkboxes = _find_normal_abnormal(xml)
         for i in (12, 14):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
         assert checkboxes[13] == NORMAL
 
     def test_high_download_count_true_normal_abnormal(self, tmp_path, template_path):
-        xml = _generate(
-            tmp_path, template_path, results=CheckResults(high_download_count=True)
-        )
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(DOWNLOAD_COUNT))
         checkboxes = _find_normal_abnormal(xml)
         for i in (13, 16):
             assert checkboxes[i] == ABNORMAL, f"Occurrence {i}"
         assert checkboxes[12] == NORMAL
 
     def test_high_volume_saves_true(self, tmp_path, template_path):
-        xml = _generate(
-            tmp_path, template_path, results=CheckResults(high_volume_saves=True)
-        )
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(SAVES))
         checkboxes = _find_normal_abnormal(xml)
         assert checkboxes[15] == ABNORMAL
         assert checkboxes[14] == NORMAL
@@ -170,16 +208,14 @@ class TestNormalAbnormalCheckboxes:
 class TestYuMuCheckboxes:
     def test_all_false_all_mu(self, tmp_path, template_path):
         """When all False, all 4 유/무 checkboxes should be 무."""
-        xml = _generate(tmp_path, template_path, results=CheckResults())
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes())
         checkboxes = _find_yu_mu(xml)
         assert len(checkboxes) == 4
         for i, cb in enumerate(checkboxes):
             assert cb == MU_NOT_DETECTED, f"유/무 occurrence {i} should be 무"
 
     def test_high_download_count_true_yu_mu(self, tmp_path, template_path):
-        xml = _generate(
-            tmp_path, template_path, results=CheckResults(high_download_count=True)
-        )
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(DOWNLOAD_COUNT))
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[0] == YU_DETECTED
         assert checkboxes[1] == MU_NOT_DETECTED
@@ -187,25 +223,19 @@ class TestYuMuCheckboxes:
         assert checkboxes[3] == MU_NOT_DETECTED
 
     def test_high_download_freq_true(self, tmp_path, template_path):
-        xml = _generate(
-            tmp_path, template_path, results=CheckResults(high_download_freq=True)
-        )
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(DOWNLOAD_FREQ))
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[1] == YU_DETECTED
         assert checkboxes[0] == MU_NOT_DETECTED
 
     def test_download_off_hours_true(self, tmp_path, template_path):
-        xml = _generate(
-            tmp_path, template_path, results=CheckResults(download_off_hours=True)
-        )
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(DOWNLOAD_OFF_HOURS))
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[2] == YU_DETECTED
         assert checkboxes[0] == MU_NOT_DETECTED
 
     def test_invalid_reason_true(self, tmp_path, template_path):
-        xml = _generate(
-            tmp_path, template_path, results=CheckResults(invalid_reason=True)
-        )
+        xml = _generate(tmp_path, template_path, outcomes=_outcomes(INVALID_REASON))
         checkboxes = _find_yu_mu(xml)
         assert checkboxes[3] == YU_DETECTED
         assert checkboxes[0] == MU_NOT_DETECTED
@@ -223,21 +253,20 @@ class TestOutputValidity:
             inspection_date="2026. 5. 1.",
             log_count=200000,
             target_month_label="(2026년 4월) ",
-            results=CheckResults(),
+            outcomes=_outcomes(),
         )
         assert zipfile.is_zipfile(output)
 
 
 def test_login_finding_reaches_hwpx_without_marking_download(tmp_path, template_path):
-    run_pipeline(
+    result = run_pipeline(
         pd.DataFrame({"sample": [1]}),
         [CheckSpec(lambda frame: frame, cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX, "login")],
         cfg.LOGIN_CHECK_REPORT_BASE,
         str(tmp_path),
         "202603",
     )
-    results = collect_check_results(str(tmp_path), "202603")
-    xml = _generate(tmp_path, template_path, results=results)
+    xml = _generate(tmp_path, template_path, outcomes=_outcomes() | result.outcomes)
     assert _find_normal_abnormal(xml)[5:8] == [ABNORMAL] * 3
     assert _find_yu_mu(xml) == [MU_NOT_DETECTED] * 4
 
@@ -282,3 +311,35 @@ def test_rerun_isolates_excel_zip_and_hwpx(tmp_path, template_path, mocker):
         assert second.namelist() == [f"{cfg.LOGIN_CHECK_REPORT_BASE}_202603.xlsx"]
     assert _find_normal_abnormal(_read_section_xml(rerun / report))[5] == NORMAL
     assert all(f.read_bytes() == data for f, data in originals.items())
+
+
+BLANK = "□정상 / □ 비정상"
+YU_MU_BLANK = "□ 유 / □ 무"
+_ALWAYS_NORMAL = {0, 1, 2, 3, 4, 9, 10, 17}
+
+
+@pytest.mark.parametrize("source", ["missing", "corrupt", "no_ip_column"])
+def test_unperformed_checks_leave_ledger_boxes_blank(tmp_path, template_path, source):
+    """A check that could not run must never be reported as 정상 or 무."""
+    output = tmp_path / "reports"
+    output.mkdir()
+    Path(template_path).rename(tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx")
+    login = tmp_path / f"{cfg.LOGIN_LOG_FILE_PREFIX}{pd.Timestamp.today():%Y%m}.xlsx"
+    expected = {i: NORMAL if i in _ALWAYS_NORMAL else BLANK for i in range(19)}
+    if source == "corrupt":
+        login.write_bytes(b"not a workbook")
+    elif source == "no_ip_column":
+        pd.DataFrame(
+            {
+                cfg.COL_EMPLOYEE_ID: ["example"],
+                cfg.COL_ACCESS_TIME: [pd.Timestamp(2026, 3, 10, 2)],
+            }
+        ).to_excel(login, index=False)
+        # The other login checks still ran: off-hours found, holiday clear.
+        expected |= {5: ABNORMAL, 6: ABNORMAL, 7: ABNORMAL, 8: NORMAL}
+
+    main._run_inspection(str(tmp_path), str(output), "202603")
+
+    xml = _read_section_xml(output / f"{cfg.HWPX_REPORT_BASE}_202603.hwpx")
+    assert dict(enumerate(_find_normal_abnormal(xml))) == expected
+    assert _find_yu_mu(xml) == [YU_MU_BLANK] * 4

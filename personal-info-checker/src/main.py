@@ -30,7 +30,7 @@ from .display import (
     print_zip_header,
 )
 from .hwpx_writer import generate_hwpx_report
-from .report_generator import collect_check_results
+from .results import CheckerResult
 from .utils import (
     clear_access_log_cache,
     get_prev_month_yyyymm,
@@ -55,7 +55,7 @@ CHECKER_ORDER = (
 
 def discover_and_run_checkers(
     download_dir: str, reports_save_dir: str, prev_month_str: str
-) -> int:
+) -> CheckerResult:
     """
     Dynamically discovers and runs all checker modules within the `checkers` package.
     Modules in CHECKER_ORDER run first (in that order);
@@ -69,7 +69,7 @@ def discover_and_run_checkers(
     ordered = [n for n in CHECKER_ORDER if n in discovered]
     ordered += sorted(n for n in discovered if n not in CHECKER_ORDER)
 
-    total_count = 0
+    total = CheckerResult()
     for module_name in ordered:
         try:
             module: ModuleType = importlib.import_module(
@@ -79,20 +79,19 @@ def discover_and_run_checkers(
             checker_func = getattr(module, checker_func_name, None)
 
             if callable(checker_func):
-                result = checker_func(download_dir, reports_save_dir, prev_month_str)
-                # checker_func의 반환값이 None일 경우를 대비하여 0으로 처리
-                count = result if isinstance(result, int) else 0
-                total_count += count
+                total.add(checker_func(download_dir, reports_save_dir, prev_month_str))
             else:
-                print_error(
-                    f"'{module_name}' 모듈에서 '{checker_func_name}' 함수를 "
-                    f"찾을 수 없거나 실행할 수 없습니다."
+                reason = (
+                    f"'{checker_func_name}' 함수를 찾을 수 없거나 실행할 수 없습니다."
                 )
+                print_error(f"'{module_name}' 모듈에서 {reason}")
+                total.add(CheckerResult.skipped(module_name, reason))
 
         except Exception as e:
             print_error(f"'{module_name}' 검사 중 예상치 못한 오류 발생: {e}")
+            total.add(CheckerResult.skipped(module_name, str(e)))
 
-    return total_count
+    return total
 
 
 def _find_hwpx_template(download_dir: str) -> str | None:
@@ -117,9 +116,7 @@ def _run_inspection(
     print_info(f"원본 데이터 경로: {download_dir}")
     print_info(f"결과 저장 경로: {reports_save_dir}")
 
-    total_count = discover_and_run_checkers(
-        download_dir, reports_save_dir, prev_month_str
-    )
+    result = discover_and_run_checkers(download_dir, reports_save_dir, prev_month_str)
 
     print_zip_header()
     try:
@@ -141,20 +138,19 @@ def _run_inspection(
             f"{cfg.HWPX_REPORT_BASE}_{prev_month_str}.hwpx",
         )
         try:
-            results = collect_check_results(reports_save_dir, prev_month_str)
             generate_hwpx_report(
                 template_path=template_path,
                 output_path=output_path,
                 inspection_date=inspection_date,
-                log_count=total_count,
+                log_count=result.record_count,
                 target_month_label=target_month_label,
-                results=results,
+                outcomes=result.outcomes,
             )
             print_info(f"HWPX 점검 대장 생성: {os.path.basename(output_path)}")
         except Exception as e:
             print_error(f"HWPX 점검 대장 생성 중 오류 발생: {e}")
 
-    print_summary(reports_save_dir, total_count)
+    print_summary(reports_save_dir, result.record_count, result.not_run)
 
 
 def main() -> None:

@@ -1,5 +1,7 @@
 """Tests for ncmarm001_checker: unauthorized permission grant detection."""
 
+import os
+
 import pandas as pd
 import pytest
 
@@ -64,9 +66,10 @@ class TestRunCheck:
         )
 
         result = nc.run_check("download_dir", temp_dir, "202603")
-        assert result == 0
+        assert result.record_count == 0
+        assert result.not_run
 
-    def test_returns_len_df_and_calls_run_and_save_check(
+    def test_reports_unauthorized_grants(
         self, temp_dir, sample_ncmarm001_df, monkeypatch, mocker
     ):
         monkeypatch.delenv("NCMARM001_AUTHORIZED_IDS", raising=False)
@@ -76,14 +79,11 @@ class TestRunCheck:
             "src.checkers.ncmarm001_checker.find_and_prepare_excel_file",
             return_value=(sample_ncmarm001_df, "merged_path"),
         )
-        mock_run_and_save = mocker.patch(
-            "src.checkers.ncmarm001_checker.run_and_save_check"
-        )
 
         result = nc.run_check("download_dir", temp_dir, "202603")
 
-        assert result == len(sample_ncmarm001_df)
-        mock_run_and_save.assert_called_once()
-        _, kwargs = mock_run_and_save.call_args
-        assert "승인없는권한상승" in kwargs["save_path"]
-        assert kwargs["result_description"] == "승인 없는 권한 상승"
+        assert result.record_count == len(sample_ncmarm001_df)
+        suffix = cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX
+        assert result.outcomes == {(cfg.NCMARM001_REPORT_BASE, suffix): True}
+        finding = cfg.finding_filename(cfg.NCMARM001_REPORT_BASE, suffix, "202603")
+        assert finding in os.listdir(temp_dir)

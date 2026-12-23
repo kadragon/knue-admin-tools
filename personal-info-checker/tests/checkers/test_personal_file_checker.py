@@ -178,12 +178,30 @@ class TestRunCheck:
             "src.checkers.personal_file_checker._filter_by_job_master_exclude_detail_id",
             return_value=pd.DataFrame(),
         )
-        mocker.patch("src.checkers.personal_file_checker._extract_and_save_by_job")
-        mocker.patch("src.checkers.personal_file_checker.run_and_save_check")
 
         save_dir = temp_dir
         result = pfc.run_check("download_dir", save_dir, "202309")
-        assert result == len(sample_personal_access_df)
+        assert result.record_count == len(sample_personal_access_df)
+        assert not result.not_run
+        assert list(result.outcomes.values()) == [False] * 3
+
+    def test_run_check_reports_threshold_reached(
+        self, temp_dir, sample_personal_access_df, mocker
+    ):
+        mocker.patch(
+            "src.checkers.personal_file_checker.find_and_prepare_excel_file",
+            return_value=(sample_personal_access_df, "path"),
+        )
+        mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
+
+        result = pfc.run_check("download_dir", temp_dir, "202309")
+
+        base = cfg.PERSONAL_INFO_REPORT_BASE
+        assert result.outcomes == {
+            (base, cfg.PERSONAL_INFO_ACCESS_MASTER_SUFFIX): False,
+            (base, cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX): True,
+            (base, cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX): False,
+        }
 
     def test_run_check_no_data(self, temp_dir, mocker):
         mocker.patch("src.checkers.personal_file_checker.print_checker_header")
@@ -194,4 +212,6 @@ class TestRunCheck:
 
         save_dir = temp_dir
         result = pfc.run_check("download_dir", save_dir, "202309")
-        assert result == 0
+        assert result.record_count == 0
+        assert not result.outcomes
+        assert result.not_run

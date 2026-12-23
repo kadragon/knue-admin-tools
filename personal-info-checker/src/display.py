@@ -5,8 +5,10 @@ summaries, error messages, etc.
 """
 
 import sys
+from collections.abc import Sequence
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.text import Text
 
@@ -44,10 +46,23 @@ def print_result(
     console.print(f"  {status} {message}")
 
 
-def print_summary(folder_path: str, total_count: int | None = None) -> None:
-    """Outputs the final summary message after all tasks are completed."""
+def print_summary(
+    folder_path: str,
+    total_count: int | None = None,
+    not_run: Sequence[str] = (),
+) -> None:
+    """Outputs the final summary, listing any checks that could not run."""
 
-    summary_text = "[bold green]모든 작업이 완료되었습니다.[/bold green]\n\n"
+    if not_run:
+        items = "\n".join(f"- {escape(item)}" for item in not_run)
+        summary_text = (
+            "[bold red]점검하지 못한 항목이 있습니다. "
+            "점검 대장에 해당 칸이 있으면 비워 두었으니 "
+            "확인 후 직접 표시해 주세요.[/bold red]\n"
+            f"{items}\n\n"
+        )
+    else:
+        summary_text = "[bold green]모든 작업이 완료되었습니다.[/bold green]\n\n"
 
     if total_count is not None:
         summary_text += f"붙임2, 3, 4 원본 데이터 건수 합계: {total_count}건\n\n"
@@ -59,7 +74,7 @@ def print_summary(folder_path: str, total_count: int | None = None) -> None:
         Panel(
             summary_text,
             title="[bold]작업 완료[/bold]",
-            border_style="green",
+            border_style="red" if not_run else "green",
         )
     )
 

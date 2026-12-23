@@ -20,6 +20,7 @@ import pandas as pd
 from .. import config as cfg
 from ..config import LoginConfig
 from ..display import print_checker_header, print_info
+from ..results import CheckerResult
 from ..utils import (
     CheckSpec,
     filter_by_time_conditions,
@@ -29,7 +30,7 @@ from ..utils import (
 )
 
 
-def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
+def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
     """
     Main function to perform various checks on login record data.
 
@@ -49,11 +50,8 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         output file naming.
 
     Returns:
-        int: The number of rows in the processed original data. Returns 0 if
-        no files are found.
-
-    Raises:
-        ValueError: If the expected 'IP' column is not found in the DataFrame.
+        CheckerResult: Row count of the original data and the outcome of each
+        check. A missing or unreadable input is reported as not run.
     """
     print_checker_header(cfg.LOGIN_CHECK_REPORT_BASE)
 
@@ -65,14 +63,13 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         print_info(
             f"'{file_prefix}'로 시작하는 파일을 찾을 수 없습니다. 이 검사는 건너뜁니다."
         )
-        return 0
+        return CheckerResult.skipped(
+            cfg.LOGIN_CHECK_REPORT_BASE, "입력 파일을 찾거나 읽지 못했습니다."
+        )
 
     print_info(f"{cfg.LOGIN_CHECK_REPORT_BASE} 원본 데이터: {len(df)}건")
     os.makedirs(save_dir, exist_ok=True)
     save_merged_excel(df, save_dir, cfg.LOGIN_CHECK_REPORT_BASE, prev_month)
-
-    if cfg.COL_IP not in df.columns:
-        raise ValueError(f"'{cfg.COL_IP}' 컬럼을 찾을 수 없습니다.")
 
     _off_hours = partial(
         filter_by_time_conditions,
@@ -114,9 +111,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> int:
         ),
     ]
 
-    run_pipeline(df, checks, cfg.LOGIN_CHECK_REPORT_BASE, save_dir, prev_month)
-
-    return len(df)
+    return run_pipeline(df, checks, cfg.LOGIN_CHECK_REPORT_BASE, save_dir, prev_month)
 
 
 def _split_into_clusters(
@@ -307,10 +302,12 @@ def _filter_ip_switch(
                       Returns an empty DataFrame if no such records exist.
 
     Raises:
-        ValueError: If the input DataFrame `df` is None.
+        ValueError: If the input DataFrame `df` is None or has no IP column.
     """
     if df is None:
         raise ValueError("Input DataFrame cannot be None.")
+    if cfg.COL_IP not in df.columns:
+        raise ValueError(f"'{cfg.COL_IP}' 컬럼을 찾을 수 없습니다.")
 
     if config is None:
         config = LoginConfig()

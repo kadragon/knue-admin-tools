@@ -12,13 +12,17 @@ import shutil
 import zipfile
 from collections.abc import Mapping
 
-from .report_generator import CheckResults
+from . import config as cfg
+from .results import Finding
 
 # Checkbox text patterns
 _NORMAL = "☑정상 / □ 비정상"
 _ABNORMAL = "□정상 / ☑ 비정상"
 _YU = "☑ 유 / □ 무"
 _MU = "□ 유 / ☑ 무"
+# Left for the inspector to fill in when the check could not run
+_NORMAL_ABNORMAL_BLANK = "□정상 / □ 비정상"
+_YU_MU_BLANK = "□ 유 / □ 무"
 
 # Template default values (must match the template's section0.xml)
 _TEMPLATE_DATE = "2026. 4. 1."
@@ -29,56 +33,87 @@ _TEMPLATE_MONTH_LABEL = "(2026년 3월) "
 _RE_NORMAL_ABNORMAL = re.compile(r"[☑□]정상 / [☑□] 비정상")
 _RE_YU_MU = re.compile(r"[☑□] 유 / [☑□] 무")
 
-# Mapping: occurrence index -> CheckResults field name (or None for "always 정상")
-_NORMAL_ABNORMAL_MAP: dict[int, str | None] = {
+_OFF_HOURS = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX)
+_HOLIDAY = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_HOLIDAY_SUFFIX)
+_IP_SWITCH = (cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_IP_SWITCH_SUFFIX)
+_VIEWS = (
+    cfg.PERSONAL_INFO_REPORT_BASE,
+    cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+)
+_SAVES = (
+    cfg.PERSONAL_INFO_REPORT_BASE,
+    cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX,
+)
+_DOWNLOAD_COUNT = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_HIGH_DOWNLOAD_COUNT_SUFFIX,
+)
+_DOWNLOAD_FREQ = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_HIGH_FREQUENCY_SUFFIX,
+)
+_DOWNLOAD_OFF_HOURS = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_OFF_HOURS_SUFFIX,
+)
+_INVALID_REASON = (
+    cfg.DOWNLOAD_REASON_REPORT_BASE,
+    cfg.DOWNLOAD_REASON_INVALID_REASON_SUFFIX,
+)
+
+# Mapping: occurrence index -> finding (or None for "always 정상")
+_NORMAL_ABNORMAL_MAP: dict[int, Finding | None] = {
     0: None,
     1: None,
     2: None,
     3: None,
     4: None,
-    5: "off_hours",
-    6: "off_hours",
-    7: "off_hours",
-    8: "holiday",
+    5: _OFF_HOURS,
+    6: _OFF_HOURS,
+    7: _OFF_HOURS,
+    8: _HOLIDAY,
     9: None,
     10: None,
-    11: "ip_switch",
-    12: "high_volume_views",
-    13: "high_download_count",
-    14: "high_volume_views",
-    15: "high_volume_saves",
-    16: "high_download_count",
+    11: _IP_SWITCH,
+    12: _VIEWS,
+    13: _DOWNLOAD_COUNT,
+    14: _VIEWS,
+    15: _SAVES,
+    16: _DOWNLOAD_COUNT,
     17: None,
-    18: "ip_switch",
+    18: _IP_SWITCH,
 }
 
-_YU_MU_MAP: dict[int, str] = {
-    0: "high_download_count",
-    1: "high_download_freq",
-    2: "download_off_hours",
-    3: "invalid_reason",
+_YU_MU_MAP: dict[int, Finding | None] = {
+    0: _DOWNLOAD_COUNT,
+    1: _DOWNLOAD_FREQ,
+    2: _DOWNLOAD_OFF_HOURS,
+    3: _INVALID_REASON,
 }
 
 
 def _replace_checkboxes(
     xml: str,
     pattern: re.Pattern[str],
-    mapping: Mapping[int, str | None],
-    results: CheckResults,
+    mapping: Mapping[int, Finding | None],
+    outcomes: Mapping[Finding, bool],
     true_text: str,
     false_text: str,
+    blank_text: str,
 ) -> str:
-    """Replace checkbox occurrences based on the mapping and results."""
+    """Replace checkbox occurrences; a finding without an outcome stays blank."""
     occurrence_idx = 0
 
     def _replacer(match: re.Match[str]) -> str:
         nonlocal occurrence_idx
         idx = occurrence_idx
         occurrence_idx += 1
-        field = mapping.get(idx)
-        if field is None:
+        finding = mapping.get(idx)
+        if finding is None:
             return false_text  # "always normal" / "always 무"
-        detected = getattr(results, field, False)
+        detected = outcomes.get(finding)
+        if detected is None:
+            return blank_text
         return true_text if detected else false_text
 
     return pattern.sub(_replacer, xml)
@@ -90,7 +125,7 @@ def generate_hwpx_report(
     inspection_date: str,
     log_count: int,
     target_month_label: str,
-    results: CheckResults,
+    outcomes: Mapping[Finding, bool],
 ) -> None:
     """Generate a filled HWPX report from a template.
 
@@ -100,7 +135,8 @@ def generate_hwpx_report(
         inspection_date: Inspection date string (e.g. "2026. 5. 1.").
         log_count: Total access log count to display.
         target_month_label: Target month label (e.g. "(2026년 4월) ").
-        results: Boolean flags for each check category.
+        outcomes: Completed checks and whether each detected anything. Boxes of
+            checks missing from it are left blank.
     """
     # Step 1: Copy template to output
     shutil.copy2(template_path, output_path)
@@ -122,9 +158,10 @@ def generate_hwpx_report(
         xml,
         _RE_NORMAL_ABNORMAL,
         _NORMAL_ABNORMAL_MAP,
-        results,
+        outcomes,
         true_text=_ABNORMAL,
         false_text=_NORMAL,
+        blank_text=_NORMAL_ABNORMAL_BLANK,
     )
 
     # Step 5: Checkbox replacements - 유/무
@@ -132,9 +169,10 @@ def generate_hwpx_report(
         xml,
         _RE_YU_MU,
         _YU_MU_MAP,
-        results,
+        outcomes,
         true_text=_YU,
         false_text=_MU,
+        blank_text=_YU_MU_BLANK,
     )
 
     # Step 6: Write modified XML back into the ZIP

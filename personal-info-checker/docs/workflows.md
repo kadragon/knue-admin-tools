@@ -13,7 +13,7 @@ No production code without a failing test first. This applies to bug fixes, new 
 ## Adding a New Checker
 
 1. Create `tests/checkers/test_{name}_checker.py` with the RED test first.
-2. Create `src/checkers/{name}_checker.py` exposing `run_check(download_dir, save_dir, reference_date) -> int`.
+2. Create `src/checkers/{name}_checker.py` exposing `run_check(download_dir, save_dir, reference_date) -> CheckerResult`.
 3. The orchestrator (`src/main.py`) auto-discovers checkers — no manual registration needed.
 4. Run quality gates: `uv run ruff check src && uv run mypy src && uv run bandit -r src && uv run pytest --cov=src --cov-report=term`.
 5. Commit with `[FEAT] Add {name} checker`.

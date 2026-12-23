@@ -259,11 +259,11 @@ class TestRunCheck:
             "src.checkers.download_reason_checker.filter_by_time_conditions",
             return_value=pd.DataFrame(),
         )
-        mocker.patch("src.checkers.download_reason_checker.run_pipeline")
 
         save_dir = temp_dir
         result = drc.run_check("download_dir", save_dir, "202309")
-        assert result == len(sample_download_df)
+        assert result.record_count == len(sample_download_df)
+        assert not result.not_run
 
     def test_run_check_no_data(self, temp_dir, mocker):
         mocker.patch("src.checkers.download_reason_checker.print_checker_header")
@@ -274,7 +274,9 @@ class TestRunCheck:
 
         save_dir = temp_dir
         result = drc.run_check("download_dir", save_dir, "202309")
-        assert result == 0
+        assert result.record_count == 0
+        assert not result.outcomes
+        assert result.not_run
 
     @pytest.mark.parametrize(
         ("access_time", "expected"),
@@ -304,11 +306,11 @@ class TestRunCheck:
             "src.checkers.download_reason_checker._load_access_logs",
             return_value=access_df,
         )
-        mocker.patch("src.checkers.download_reason_checker.run_pipeline")
 
         result = drc.run_check("download_dir", temp_dir, "202309")
 
-        assert result == len(sample_download_df)
+        assert result.record_count == len(sample_download_df)
+        assert not result.not_run
         path = Path(temp_dir) / f"{cfg.DOWNLOAD_REASON_REPORT_BASE}_202309.xlsx"
         saved = pd.read_excel(path, engine="openpyxl", keep_default_na=False)
         assert saved.loc[0, cfg.COL_ACCESS_LOG_SUMMARY] == expected
@@ -328,10 +330,10 @@ class TestRunCheck:
             "src.checkers.download_reason_checker._load_access_logs",
             return_value=None,
         )
-        mocker.patch("src.checkers.download_reason_checker.run_pipeline")
 
         result = drc.run_check("download_dir", temp_dir, "202309")
-        assert result == len(sample_download_df)
+        assert result.record_count == len(sample_download_df)
+        assert not result.not_run
         # Should have logged a warning about missing access logs
         warning_calls = [
             c for c in mock_print_info.call_args_list if "접속기록" in str(c)
@@ -654,12 +656,10 @@ class TestRunCheckErrorIsolation:
             "src.checkers.download_reason_checker._enrich_with_access_log_summary",
             side_effect=KeyError("missing column"),
         )
-        mock_run_pipeline = mocker.patch(
-            "src.checkers.download_reason_checker.run_pipeline"
-        )
 
         result = drc.run_check("download_dir", temp_dir, "202309")
 
-        assert result == len(sample_download_df)
-        assert mock_run_pipeline.call_count == 1
+        assert result.record_count == len(sample_download_df)
+        assert not result.not_run
+        assert len(result.outcomes) == 4
         assert any("오류 발생" in str(c) for c in mock_info.call_args_list)

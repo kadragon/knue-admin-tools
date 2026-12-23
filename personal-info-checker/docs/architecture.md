@@ -17,6 +17,8 @@ INPUT (xls*/xlsx files in DOWNLOAD_DIR)
 | `src/main.py` | Orchestrator — discovers checkers, runs each, aggregates counts, prints summary |
 | `src/config.py` | Constants — column names, thresholds, output naming templates |
 | `src/utils.py` | File/date utilities — load_input_files(), write_output_excel(), validate_env() |
+| `src/results.py` | `CheckerResult` — outcomes of completed checks and reasons for checks not run |
+| `src/hwpx_writer.py` | Fills the HWPX ledger template from checker outcomes |
 | `src/display.py` | Rich console output — tables, progress, summary panel |
 | `src/checkers/download_reason_checker.py` | Detects missing, invalid, or gibberish download reasons |
 | `src/checkers/login_checker.py` | Detects suspicious IP switches and after-hours logins |
@@ -27,15 +29,16 @@ INPUT (xls*/xlsx files in DOWNLOAD_DIR)
 Every file in `src/checkers/` must expose:
 
 ```python
-def run_check(download_dir: str, save_dir: str, reference_date: date) -> int:
+def run_check(download_dir: str, save_dir: str, reference_date: date) -> CheckerResult:
     """Run this checker and write output file if findings exist.
 
     Returns:
-        Count of records inspected (not findings — total records).
+        Record count, the outcome of each completed check, and the checks
+        that could not run with their reasons.
     """
 ```
 
-The orchestrator (`src/main.py`) discovers checkers by importing `src/checkers/` and calling `run_check` on each. Non-int returns are treated as 0.
+The orchestrator (`src/main.py`) discovers checkers by importing `src/checkers/` and calling `run_check` on each. It merges the returned `CheckerResult` values and passes them to the HWPX ledger and the console summary; neither reads the finding workbooks back. A check that raised, or whose input is missing or unreadable, is absent from `outcomes`, so its ledger boxes stay blank instead of 정상 or 무.
 
 ## Data Contract
 
