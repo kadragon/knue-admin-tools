@@ -166,6 +166,11 @@ def _unique_sheet_name(name: str, used: set[str]) -> str:
     return result
 
 
+def _failure_reason(error: Exception) -> str:
+    """Describe a file error without its text, which may quote a path or contents."""
+    return isinstance(error, OSError) and error.strerror or type(error).__name__
+
+
 def save_excel_with_autofit(
     data: pd.DataFrame | list[tuple[str, pd.DataFrame]], path: str
 ) -> None:
@@ -182,8 +187,20 @@ def save_excel_with_autofit(
         already taken gets a number.
         path (str): The full path (including filename) where the Excel file
         will be saved.
+
+    Raises:
+        ValueError: If the file cannot be written. The text names the reason without
+            any cell value.
     """
     sheets = [("Sheet1", data)] if isinstance(data, pd.DataFrame) else data
+    try:
+        _write_workbook(sheets, path)
+    except Exception as e:
+        raise ValueError(f"엑셀 저장 오류({_failure_reason(e)})") from e
+
+
+def _write_workbook(sheets: list[tuple[str, pd.DataFrame]], path: str) -> None:
+    """Write every sheet to a staged file, then move it to ``path``."""
     used: set[str] = set()
     with tempfile.TemporaryDirectory(dir=os.path.dirname(path) or ".") as tmp:
         staged = os.path.join(tmp, "report.xlsx")
@@ -267,8 +284,7 @@ def _merge_and_preprocess_files(
                 df = pd.read_excel(file_path, engine="xlrd")
             all_dfs.append(df)
         except Exception as e:
-            # The error text may contain the path or the first bytes of the file.
-            reason = isinstance(e, OSError) and e.strerror or type(e).__name__
+            reason = _failure_reason(e)
             print_error(f"입력 파일 처리 중 오류 발생: {reason}")
             raise ValueError(f"입력 파일을 읽지 못했습니다: {reason}") from e
 

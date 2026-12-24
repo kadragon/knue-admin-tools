@@ -380,12 +380,47 @@ class TestLoadAndSaveSource:
         )
         save_dir = os.path.join(temp_dir, "save")
 
-        with pytest.raises(utils.SourceError, match="Save failed"):
+        with pytest.raises(utils.SourceError, match="병합 파일을 저장하지 못했습니다"):
             utils.save_merged_excel(
                 sample_personal_access_df, save_dir, "report", "202309"
             )
 
         assert not os.listdir(save_dir)
+
+
+class TestSaveFailureReason:
+    # A control character makes openpyxl quote the whole cell in its error.
+    FRAME = pd.DataFrame({"성명": ["가나다\x01"]})
+
+    def test_merged_workbook(self, temp_dir):
+        with pytest.raises(utils.SourceError) as error:
+            utils.save_merged_excel(self.FRAME, temp_dir, "report", "202309")
+
+        assert "IllegalCharacterError" in error.value.reason
+        assert "가나다" not in error.value.reason
+
+    def test_finding_workbook(self, temp_dir, capsys):
+        checks = [utils.CheckSpec(lambda df: df, "suffix", "검사")]
+
+        result = utils.run_pipeline(self.FRAME, checks, "report", temp_dir, "202309")
+
+        (entry,) = result.not_run
+        assert "IllegalCharacterError" in entry
+        assert "가나다" not in entry + capsys.readouterr().out
+
+    def test_file_error_keeps_the_system_reason(self, temp_dir, mocker):
+        mocker.patch(
+            "src.utils.os.replace",
+            side_effect=PermissionError(13, "Permission denied", "가나다.xlsx"),
+        )
+
+        with pytest.raises(utils.SourceError) as error:
+            utils.save_merged_excel(
+                pd.DataFrame({"n": [1]}), temp_dir, "report", "202309"
+            )
+
+        assert "Permission denied" in error.value.reason
+        assert "가나다" not in error.value.reason
 
 
 class TestZipFilesByPrefix:

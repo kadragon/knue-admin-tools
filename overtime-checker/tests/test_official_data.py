@@ -94,3 +94,18 @@ def test_unreadable_workbook_error_omits_its_content(tmp_path):
         convert_xls_to_xlsx(str(path))
 
     assert "John" not in app.error_text(error.value)
+
+
+def test_shared_name_is_reported_instead_of_mixed(tmp_path, capsys):
+    path = tmp_path / "초과근무월집계(202611).xlsx"
+    book = Workbook()
+    for row in (HEADERS, [None] * 3, ["A", 30, 20], ["B", 12, 18], ["A", 5, 10]):
+        book.active.append(row)
+    book.save(path)
+
+    generate_official_data(str(path), {"A": 7, "B": 3}, ["A", "B"])
+
+    lines = capsys.readouterr().out.splitlines()
+    (shared,) = [line for line in lines if line.startswith("A | ")]
+    assert "성명이 같은 행이 2개" in shared
+    assert "B | 12 | 18 |  3" in lines

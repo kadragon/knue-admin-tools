@@ -580,6 +580,57 @@ class TestFilterIpSwitchNaN:
         assert result.empty
 
 
+class TestMalformedIp:
+    """Detection and classification accept the same addresses."""
+
+    @staticmethod
+    def _frame(logins: list[tuple[int, object]]) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                cfg.COL_EMPLOYEE_ID: ["emp1"] * len(logins),
+                cfg.COL_ACCESS_TIME: [datetime(2023, 9, 1, 9, m) for m, _ in logins],
+                cfg.COL_IP: [ip for _, ip in logins],
+            }
+        )
+
+    def test_malformed_ip_does_not_reach_the_threshold(self, capsys):
+        df = self._frame([(0, "192.168.1.10"), (20, "10.1"), (45, "192.168.1.30")])
+
+        assert lc._filter_ip_switch(df).empty
+
+        out = capsys.readouterr().out
+        assert "1건" in out
+        assert "10.1" not in out
+
+    def test_flagged_window_keeps_the_malformed_row(self):
+        df = self._frame(
+            [
+                (0, "192.168.1.10"),
+                (20, "10.1"),
+                (30, "192.168.1.20"),
+                (45, "192.168.1.30"),
+            ]
+        )
+
+        result = lc._filter_ip_switch(df)
+
+        assert result[cfg.COL_IP].tolist() == df[cfg.COL_IP].tolist()
+        assert (result[cfg.COL_UNIQUE_IP_COUNT] == 3).all()
+
+    @pytest.mark.parametrize(
+        ("logins", "fast"),
+        [
+            ([(0, "192.168.1.10"), (2, "10.1"), (30, "192.168.1.20")], False),
+            ([(0, "192.168.1.10"), (2, "10.1"), (4, "192.168.1.20")], True),
+        ],
+    )
+    def test_fast_switch_compares_valid_addresses(self, logins, fast):
+        result = lc._estimate_ip_switch_reason(self._frame(logins))
+
+        reason = result[cfg.COL_ESTIMATED_REASON].iloc[0]
+        assert (cfg.REASON_FAST_SWITCH_SUFFIX in reason) is fast
+
+
 class TestRunCheck:
     def test_run_check_with_data(self, temp_dir, sample_login_df, mocker):
         mocker.patch("src.checkers.login_checker.print_checker_header")

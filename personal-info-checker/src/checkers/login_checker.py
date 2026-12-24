@@ -17,7 +17,7 @@ import pandas as pd
 
 from .. import config as cfg
 from ..config import LoginConfig
-from ..display import print_checker_header
+from ..display import print_checker_header, print_info
 from ..results import CheckerResult
 from ..utils import (
     CheckSpec,
@@ -118,6 +118,12 @@ def _split_into_clusters(
 logger = logging.getLogger(__name__)
 
 
+def _ip_octets(ip: object) -> list[str] | None:
+    """Split an address into its four octets, or None if it is blank or malformed."""
+    parts = str(ip).split(".")
+    return parts if len(parts) == 4 else None
+
+
 def _is_private_ip_octets(octets: list[str]) -> bool:
     """Check if parsed IP octets are in RFC 1918 private range."""
     try:
@@ -168,7 +174,7 @@ def _estimate_ip_switch_reason(
     Appends a fast-switch suffix if any consecutive different-IP logins
     occur within ip_fast_switch_minutes minutes.
 
-    NaN and malformed IPs (not 4 octets) are skipped during classification.
+    Blank and malformed IPs (not 4 octets) are skipped during classification.
 
     Parameters:
         df: DataFrame with COL_EMPLOYEE_ID, COL_ACCESS_TIME, COL_IP columns.
@@ -195,8 +201,8 @@ def _estimate_ip_switch_reason(
             ips = cluster[cfg.COL_IP].dropna().unique()
             octets = []
             for ip in ips:
-                parts = str(ip).split(".")
-                if len(parts) != 4:
+                parts = _ip_octets(ip)
+                if parts is None:
                     logger.warning("Skipping malformed IP '***' for employee '***'")
                     continue
                 octets.append(parts)
@@ -227,12 +233,12 @@ def _estimate_ip_switch_reason(
             # Check for fast IP switching within the cluster
             # (cluster is already sorted by _split_into_clusters)
             has_fast_switch = False
-            for i in range(1, len(cluster)):
-                prev_row = cluster.iloc[i - 1]
-                curr_row = cluster.iloc[i]
-                prev_ip = prev_row[cfg.COL_IP]
-                curr_ip = curr_row[cfg.COL_IP]
-                if pd.notna(prev_ip) and pd.notna(curr_ip) and prev_ip != curr_ip:
+            has_valid_ip = [_ip_octets(ip) is not None for ip in cluster[cfg.COL_IP]]
+            valid = cluster[has_valid_ip]
+            for i in range(1, len(valid)):
+                prev_row = valid.iloc[i - 1]
+                curr_row = valid.iloc[i]
+                if prev_row[cfg.COL_IP] != curr_row[cfg.COL_IP]:
                     time_diff = (
                         curr_row[cfg.COL_ACCESS_TIME] - prev_row[cfg.COL_ACCESS_TIME]
                     )
@@ -259,7 +265,7 @@ def _filter_ip_switch(
 ) -> pd.DataFrame:
     """
     Filters users who logged in from multiple unique IP addresses within a
-    defined time window.
+    defined time window. Blank and malformed addresses do not count.
 
     Parameters:
         df (pd.DataFrame): DataFrame containing login records. Expected columns include
@@ -284,10 +290,20 @@ def _filter_ip_switch(
     if config is None:
         config = LoginConfig()
 
+    ips = df[cfg.COL_IP]
+    has_valid_ip = np.array([_ip_octets(ip) is not None for ip in ips], dtype=bool)
+    malformed = int(ips.notna().sum() - has_valid_ip.sum())
+    if malformed:
+        print_info(
+            f"경고: 형식이 올바르지 않은 IP {malformed}건은 "
+            "IP 변경 검사에서 IP 수에 포함하지 않습니다."
+        )
+
     flagged = rows_in_bursts(
-        df,
+        df.assign(**{cfg.COL_IP: ips.where(has_valid_ip)}),
         np.timedelta64(config.ip_switch_window_hours, "h"),
         config.ip_switch_min_ips,
         distinct_col=cfg.COL_IP,
     )
-    return _estimate_ip_switch_reason(flagged, config)
+    # The report shows the addresses as recorded, malformed ones included.
+    return _estimate_ip_switch_reason(df.loc[flagged.index], config)

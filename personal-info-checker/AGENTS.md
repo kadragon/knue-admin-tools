@@ -25,14 +25,15 @@ Project rules and the checks that support them.
    and the harness. The [pre-commit configuration](../.pre-commit-config.yaml)
    also reports line coverage. Review the line and branch coverage targets in
    `docs/eval-criteria.md` before merging.
-3. **Never log PII** — columns 사용자ID, IP주소, 다운로드사유 are PII.
+3. **Never log PII** — columns 교직원ID, IP, 다운로드사유 are PII.
    Mask or omit in logs. Bandit + PR review.
 4. **Checker contract** — every `src/checkers/*.py` exposes
-   `run_check(download_dir, save_dir, reference_date) -> CheckerResult`.
+   `run_check(download_dir, save_dir, prev_month) -> CheckerResult`, where
+   `prev_month` is a `YYYYMM` string.
    A check that could not run goes in `not_run`, never in `outcomes`.
    Enforced by the discovery test in `tests/test_main.py`.
-5. **Output encoding** — Excel reports use UTF-8-BOM via `src/utils.py`
-   helpers. Covered by tests.
+5. **Report output** — Excel reports are `.xlsx` files written by
+   `save_excel_with_autofit` in `src/utils.py`. Covered by tests.
 
 ## Delegation
 
@@ -52,10 +53,13 @@ Project rules and the checks that support them.
 
 ## Working with Existing Code
 
-- Input files: `개인정보접속기록_*.xls*` in `DOWNLOAD_DIR`.
-- Output files: `{checker_name}_{YYYYMMDD}.xlsx` in `SAVE_DIR`.
-- Required columns (Korean): `사용자ID`, `접속일시`, `작업구분`, `IP주소`, `다운로드사유`.
-- New checker: subclass pattern in `src/checkers/`, registered automatically by
+- Input files in `DOWNLOAD_DIR`: one filename prefix per checker (`*_PREFIX` in
+  `src/config.py`) followed by the current `YYYYMM`; `.xls` or `.xlsx`.
+- Output files in `SAVE_DIR/{YYYYMM}/`, named by `config.finding_filename` with the
+  previous `YYYYMM`.
+- Required columns differ per checker; see the data contract in
+  `docs/architecture.md`.
+- New checker: a `src/checkers/*_checker.py` module with `run_check`, found by
   `src/main.py` discovery.
 - Run: `uv run korus-checker` (entry point in `pyproject.toml`).
 - Env: copy `.env.example` → `.env`, set `DOWNLOAD_DIR` / `SAVE_DIR`.
