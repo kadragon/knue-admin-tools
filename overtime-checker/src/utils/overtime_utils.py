@@ -64,6 +64,9 @@ def officialDataMaker(
     Reads an overtime monthly aggregate file and combines it with overtime counts
     to print a summary for specific individuals provided via ``official_data_names``.
 
+    The files are joined by name only, so a name with several monthly rows gets a
+    notice instead of figures.
+
     Args:
         filename (str): Path to the overtime monthly aggregate Excel file.
         overtimeNameCnt (Dict[str, int]): Dictionary mapping names to overtime counts.
@@ -75,7 +78,7 @@ def officialDataMaker(
     wb = openpyxl.load_workbook(filename)
     ws = wb[wb.sheetnames[0]]
 
-    data = {}
+    data: Dict[str, List[List[int]]] = {}
 
     # 헤더에서 필요한 컬럼 인덱스 찾기
     header_map = {}
@@ -127,14 +130,19 @@ def officialDataMaker(
             except (ValueError, TypeError):
                 logging.warning(f"초과근무월집계 파일 행 {i}: 출근근무일수를 읽을 수 없습니다.")
         
-        data[name] = [overtime_hours, attendance_days]
+        data.setdefault(name, []).append([overtime_hours, attendance_days])
 
     print("\n%s | %s | %s | %s" %
           ("성명", "초과", "출근", "매식비"))
 
     for name in official_data_names:
         overtime_count = overtimeNameCnt.get(name, 0)
-        overtime_hours, attendance_days = data.get(name, [0, 0])
+        rows = data.get(name, [[0, 0]])
+        if len(rows) > 1:
+            print(f"{name} | ⚠️ 월집계에 성명이 같은 행이 {len(rows)}개 있어 "
+                  "합치지 않았습니다. 원본 파일에서 직접 확인해 주세요.")
+            continue
+        overtime_hours, attendance_days = rows[0]
         print("%s | %2d | %2d | %2d" %
               (name, overtime_hours, attendance_days, overtime_count))
 
