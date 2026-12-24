@@ -1,5 +1,7 @@
 from datetime import datetime
+from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -113,6 +115,47 @@ class TestFilterIpSwitchFreeze:
             }
         )
         assert lc._filter_ip_switch(df).empty
+
+    @pytest.mark.parametrize("seed", range(5))
+    def test_flags_the_rows_of_every_dense_window(self, seed):
+        """Compare with the definition: any window [t, t + 1h] with 3+ distinct IPs."""
+        rng = np.random.default_rng(seed)
+        size = 200
+        times = pd.Series(
+            pd.Timestamp("2026-05-01 09:00")
+            + pd.to_timedelta(rng.integers(0, 40, size) * 20, unit="min")
+        )
+        times[rng.random(size) < 0.05] = pd.NaT
+        ips = pd.Series([f"10.0.0.{n}" for n in rng.integers(1, 6, size)], dtype=object)
+        ips[rng.random(size) < 0.2] = np.nan
+        df = pd.DataFrame(
+            {
+                cfg.COL_EMPLOYEE_ID: [f"E{n}" for n in rng.integers(0, 12, size)],
+                cfg.COL_ACCESS_TIME: times,
+                cfg.COL_IP: ips,
+            }
+        )
+        df.index = pd.Index(rng.permutation(size))
+
+        expected = set()
+        for _, group in df.groupby(cfg.COL_EMPLOYEE_ID):
+            for start in group[cfg.COL_ACCESS_TIME]:
+                window = group[
+                    group[cfg.COL_ACCESS_TIME].between(
+                        start, start + pd.Timedelta(hours=1)
+                    )
+                ]
+                if window[cfg.COL_IP].nunique() >= 3:
+                    expected |= set(window.index)
+        assert 0 < len(expected) < size
+
+        result = lc._filter_ip_switch(df)
+        assert len(result) == len(expected)
+        assert set(result.index) == expected
+        keys = list(
+            zip(result[cfg.COL_EMPLOYEE_ID], result[cfg.COL_ACCESS_TIME], strict=True)
+        )
+        assert keys == sorted(keys)
 
 
 class TestEstimateIpSwitchReason:
@@ -551,3 +594,34 @@ class TestRunCheck:
         assert ip_switch not in result.outcomes
         assert len(result.outcomes) == 2
         assert len(result.not_run) == 1
+
+    def test_run_check_time_filters(self, temp_dir, mocker):
+        """업무시간외 covers 23:00-06:59; 휴일 covers weekends and public holidays."""
+        times = [
+            datetime(2026, 5, 6, 6, 59),  # Wednesday
+            datetime(2026, 5, 6, 7, 0),
+            datetime(2026, 5, 6, 22, 59),
+            datetime(2026, 5, 6, 23, 0),
+            datetime(2026, 5, 5, 10, 0),  # Children's Day
+            datetime(2026, 5, 9, 10, 0),  # Saturday
+        ]
+        mocker.patch(
+            "src.checkers.login_checker.load_source",
+            return_value=pd.DataFrame(
+                {
+                    cfg.COL_EMPLOYEE_ID: ["E1"] * len(times),
+                    cfg.COL_ACCESS_TIME: times,
+                    cfg.COL_IP: ["10.0.0.1"] * len(times),
+                }
+            ),
+        )
+
+        lc.run_check("download_dir", temp_dir, "202605")
+
+        for suffix, expected in (
+            (cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX, [times[0], times[3]]),
+            (cfg.LOGIN_REPORT_HOLIDAY_SUFFIX, [times[4], times[5]]),
+        ):
+            name = cfg.finding_filename(cfg.LOGIN_CHECK_REPORT_BASE, suffix, "202605")
+            saved = pd.read_excel(Path(temp_dir) / name, engine="openpyxl")
+            assert list(saved[cfg.COL_ACCESS_TIME]) == expected
