@@ -55,7 +55,7 @@ bash scripts/sweep.sh --quick # lint only
 |--------|---------|
 | `scripts/validate-harness.sh` | Full structural validation + maturity level report |
 | `scripts/sweep.sh` | Lint, doc drift, golden principle spot-check |
-| `scripts/reconcile-harness.py` | Archive completed tasks.md sprints; queued issues remain open until their PR closes them |
+| `scripts/reconcile-harness.py` | Remove tasks.md for done or failed sprints; queued issues remain open until their PR closes them |
 | `scripts/check-context-size.sh` | Warn if AGENTS.md > 200 lines |
 | `scripts/sync-claude-md.sh` | Repair CLAUDE.md → @AGENTS.md (if manually broken) |
 | `scripts/symlink-guard.sh` | Repair .agents/skills symlink (if manually broken) |
