@@ -56,8 +56,10 @@ fi
 echo -e "${CYAN}[3/5] Golden principles...${NC}"
 gp_issues=0
 
-# Check GP3: Never log PII — 사용자ID, IP주소, 다운로드사유 must not appear in log() calls
-pii_in_logs=$(grep -rn --include="*.py" -E "log(ger)?\.(debug|info|warning|error|critical).*(사용자ID|IP주소|다운로드사유)" src/ 2>/dev/null || true)
+# Check GP3: Never log PII — the PII columns of src/config.py must not appear in log() calls.
+# A bare "IP" is not enough for a finding: the masked warning in login_checker.py has one.
+pii_columns="교직원ID|다운로드사유|['\"]IP['\"]|IP[ :=]*[%{]|COL_(EMPLOYEE_ID|IP|DOWNLOAD_REASON)"
+pii_in_logs=$(grep -rn --include="*.py" -E "log(ger)?\.(debug|info|warning|error|critical).*($pii_columns)" src/ 2>/dev/null || true)
 if [[ -n "$pii_in_logs" ]]; then
     FINDINGS+=("[gp3-pii] PII column name in log call: $pii_in_logs")
     gp_issues=$((gp_issues + 1))
