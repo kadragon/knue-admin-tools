@@ -1,3 +1,4 @@
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -625,3 +626,28 @@ class TestRunCheck:
             name = cfg.finding_filename(cfg.LOGIN_CHECK_REPORT_BASE, suffix, "202605")
             saved = pd.read_excel(Path(temp_dir) / name, engine="openpyxl")
             assert list(saved[cfg.COL_ACCESS_TIME]) == expected
+
+    def test_blank_access_time_keeps_holiday_findings(self, temp_dir, mocker):
+        mocker.patch(
+            "src.checkers.login_checker.load_source",
+            return_value=pd.DataFrame(
+                {
+                    cfg.COL_EMPLOYEE_ID: ["E1", "E2", "E3"],
+                    cfg.COL_ACCESS_TIME: [
+                        datetime(2026, 5, 5, 10, 0),  # Children's Day
+                        pd.NaT,
+                        datetime(2026, 5, 6, 10, 0),  # Wednesday
+                    ],
+                    cfg.COL_IP: ["10.0.0.1"] * 3,
+                }
+            ),
+        )
+
+        result = lc.run_check("download_dir", temp_dir, "202605")
+
+        assert result.not_run == []
+        finding = cfg.finding_filename(
+            cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_HOLIDAY_SUFFIX, "202605"
+        )
+        rows = pd.read_excel(os.path.join(temp_dir, finding), engine="openpyxl")
+        assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["E1"]

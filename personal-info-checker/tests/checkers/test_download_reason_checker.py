@@ -1,3 +1,4 @@
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -684,3 +685,33 @@ def test_unparseable_access_log_skips_only_the_cross_check(
 
     assert len(result.outcomes) == 4
     assert not result.not_run
+
+
+def test_blank_access_time_keeps_holiday_findings(temp_dir, mocker):
+    mocker.patch(
+        "src.checkers.download_reason_checker.load_source",
+        return_value=pd.DataFrame(
+            {
+                cfg.COL_EMPLOYEE_ID: ["E1", "E2", "E3"],
+                cfg.COL_ACCESS_TIME: [
+                    datetime(2026, 5, 5, 10, 0),  # Children's Day
+                    pd.NaT,
+                    datetime(2026, 5, 6, 10, 0),  # Wednesday
+                ],
+                cfg.COL_DOWNLOAD_REASON: ["업무 처리용 자료"] * 3,
+                cfg.COL_DOWNLOAD_COUNT: [1] * 3,
+            }
+        ),
+    )
+    mocker.patch(
+        "src.checkers.download_reason_checker._load_access_logs", return_value=None
+    )
+
+    result = drc.run_check("download_dir", temp_dir, "202605")
+
+    assert result.not_run == []
+    finding = cfg.finding_filename(
+        cfg.DOWNLOAD_REASON_REPORT_BASE, cfg.DOWNLOAD_REASON_OFF_HOURS_SUFFIX, "202605"
+    )
+    rows = pd.read_excel(os.path.join(temp_dir, finding), engine="openpyxl")
+    assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["E1"]
