@@ -1,7 +1,8 @@
 import pytest
 from openpyxl import Workbook
 
-from main import generate_official_data
+import app
+from main import generate_official_data, process_overtime_approval
 
 HEADERS = ["성명", "초과근무인정시간", "출근근무일수"]
 
@@ -32,3 +33,52 @@ def test_official_data_table(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "A | 34 | 20 |  2" in out
     assert "✓ 공문 데이터 생성 완료" in out
+
+
+def test_unparsable_monthly_values_warn_without_the_name(tmp_path, caplog):
+    path = tmp_path / "초과근무월집계(202611).xlsx"
+    book = Workbook()
+    for row in (HEADERS, [None] * 3, ["가나다", "bad", "bad"]):
+        book.active.append(row)
+    book.save(path)
+
+    generate_official_data(str(path), {}, [])
+
+    assert [record.levelname for record in caplog.records] == ["WARNING"] * 2
+    assert caplog.text.count("행 3") == 2
+    assert "가나다" not in caplog.text
+
+
+def test_invalid_approval_rows_warn_without_name_or_file(tmp_path, caplog):
+    path = tmp_path / "초과근무내역(202611).xlsx"
+    book = Workbook()
+    book.active.append(["ID", "매식비", None, None, None, "성명", None, "일자"])
+    book.active.append([1, None, None, None, None, 987, None, "가나다"])
+    book.save(path)
+
+    process_overtime_approval(str(path))
+
+    assert caplog.text.count("행 2") == 2
+    for value in ("가나다", "987", "매식비(202611)"):
+        assert value not in caplog.text
+
+
+def test_file_error_panel_omits_the_file_name(monkeypatch, capsys):
+    def fail(**_):
+        raise PermissionError(13, "Permission denied", "/tmp/가나다.xls")
+
+    monkeypatch.setattr(app, "cli_main", fail)
+
+    with pytest.raises(PermissionError):
+        app.run_processing(
+            {
+                app.DOWNLOAD_DIR_KEY: "",
+                app.WORK_DIR_KEY: "",
+                app.MEAL_FEE_KEY: "",
+                app.OFFICIAL_DATA_NAMES_STR_KEY: "",
+            }
+        )
+
+    out = capsys.readouterr().out
+    assert "Permission denied" in out
+    assert "가나다" not in out

@@ -251,8 +251,10 @@ def _merge_and_preprocess_files(
                 df = pd.read_excel(file_path, engine="xlrd")
             all_dfs.append(df)
         except Exception as e:
-            print_error(f"'{file_name}' 파일 처리 중 오류 발생: {e}")
-            raise ValueError(f"입력 파일을 읽지 못했습니다: {e}") from e
+            # The text of an OSError contains the path.
+            reason = e.strerror if isinstance(e, OSError) and e.strerror else e
+            print_error(f"입력 파일 처리 중 오류 발생: {reason}")
+            raise ValueError(f"입력 파일을 읽지 못했습니다: {reason}") from e
 
     merged_df = pd.concat(
         [_standardize_headers(df) for df in all_dfs], ignore_index=True

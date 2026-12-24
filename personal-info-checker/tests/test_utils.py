@@ -252,6 +252,23 @@ class TestMergeAndPreprocessFiles:
         with pytest.raises(utils.SourceError, match="ID 컬럼.*교번.*신분번호"):
             utils.load_source(temp_dir, "log_", "report")
 
+    @pytest.mark.parametrize("failure", ["unreadable", "corrupt"])
+    def test_read_error_omits_file_name(self, temp_dir, mocker, capsys, failure):
+        name = "log_가나다.xlsx"
+        path = os.path.join(temp_dir, name)
+        with open(path, "w") as f:
+            f.write("corrupt data")
+        if failure == "unreadable":
+            mocker.patch(
+                "pandas.read_excel",
+                side_effect=PermissionError(13, "Permission denied", path),
+            )
+
+        with pytest.raises(ValueError, match="입력 파일을 읽지 못했습니다") as error:
+            utils._merge_and_preprocess_files([name], temp_dir)
+
+        assert "가나다" not in str(error.value) + capsys.readouterr().out
+
 
 class TestLoadAndSaveSource:
     def test_reads_only_files_of_the_current_month(
