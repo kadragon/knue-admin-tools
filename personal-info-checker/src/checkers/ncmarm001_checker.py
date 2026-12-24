@@ -21,7 +21,12 @@ from ..utils import CheckSpec, load_source, run_pipeline, save_merged_excel
 def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
     print_checker_header(cfg.NCMARM001_REPORT_BASE)
 
-    df = load_source(download_dir, cfg.NCMARM001_FILE_PREFIX, cfg.NCMARM001_REPORT_BASE)
+    df = load_source(
+        download_dir,
+        cfg.NCMARM001_FILE_PREFIX,
+        cfg.NCMARM001_REPORT_BASE,
+        cfg.COL_REGISTRANT_ID,
+    )
     save_merged_excel(df, save_dir, cfg.NCMARM001_REPORT_BASE, prev_month)
 
     allowlist = _load_allowlist()

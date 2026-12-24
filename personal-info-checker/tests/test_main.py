@@ -478,7 +478,9 @@ def test_unperformed_reason_names_the_actual_failure(
     if failure == "corrupt":
         source.write_bytes(b"not a workbook")
     elif failure == "save":
-        sample_personal_access_df.to_excel(source, index=False)
+        sample_personal_access_df.assign(등록자신분번호="1").to_excel(
+            source, index=False
+        )
         mocker.patch(
             "src.utils.save_excel_with_autofit", side_effect=OSError("disk full")
         )

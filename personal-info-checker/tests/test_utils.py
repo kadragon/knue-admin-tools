@@ -217,7 +217,9 @@ class TestMergeAndPreprocessFiles:
         pd.DataFrame({column: ["1001 "]}).to_excel(f"{temp_dir}/c.xlsx", index=False)
 
         result = utils._merge_and_preprocess_files(
-            ["a.xlsx", "b.xlsx", "c.xlsx"], temp_dir
+            ["a.xlsx", "b.xlsx", "c.xlsx"],
+            temp_dir,
+            column if column == cfg.COL_REGISTRANT_ID else cfg.COL_EMPLOYEE_ID,
         )
 
         ids = result.iloc[:, 0]
@@ -252,6 +254,38 @@ class TestMergeAndPreprocessFiles:
         with pytest.raises(utils.SourceError, match="ID 컬럼.*교번.*신분번호"):
             utils.load_source(temp_dir, "log_", "report")
 
+    @pytest.mark.parametrize(
+        "id_column, header, other",
+        [
+            (cfg.COL_EMPLOYEE_ID, "교번", "등록자신분번호"),
+            (cfg.COL_REGISTRANT_ID, "등록자신분번호", "교번"),
+        ],
+    )
+    def test_load_source_requires_the_id_of_the_log(
+        self, temp_dir, id_column, header, other
+    ):
+        prefix = f"log_{datetime.today():%Y%m}"
+        for number, column in enumerate((header, other)):
+            pd.DataFrame({column: [1001]}).to_excel(
+                f"{temp_dir}/{prefix}_{number}.xlsx", index=False
+            )
+
+        with pytest.raises(utils.SourceError, match=f"ID 컬럼.*{id_column}"):
+            utils.load_source(temp_dir, "log_", "report", id_column)
+
+    def test_load_source_ignores_other_id_columns(self, temp_dir):
+        prefix = f"log_{datetime.today():%Y%m}"
+        pd.DataFrame({"등록자신분번호": [1], "교번": [2]}).to_excel(
+            f"{temp_dir}/{prefix}_1.xlsx", index=False
+        )
+        pd.DataFrame({"등록자신분번호": [3]}).to_excel(
+            f"{temp_dir}/{prefix}_2.xlsx", index=False
+        )
+
+        result = utils.load_source(temp_dir, "log_", "report", cfg.COL_REGISTRANT_ID)
+
+        assert sorted(result[cfg.COL_REGISTRANT_ID]) == ["1", "3"]
+
     def test_space_only_ids_are_missing(self, temp_dir, mocker, capsys):
         # xlrd keeps the spaces of a .xls cell.
         mocker.patch(
@@ -263,6 +297,22 @@ class TestMergeAndPreprocessFiles:
 
         assert result["교직원ID"].isna().tolist() == [False, True, True]
         assert "빈 행 2건" in capsys.readouterr().out
+
+    def test_parse_errors_omit_file_content(self, temp_dir, capsys):
+        # xlrd quotes the first bytes of a file that is not a workbook.
+        with open(f"{temp_dir}/a.xls", "w") as f:
+            f.write("John Doe, 1001")
+        pd.DataFrame({"교번": [1], "일시": ["John Doe"]}).to_excel(
+            f"{temp_dir}/b.xlsx", index=False
+        )
+
+        messages = ""
+        for name in ("a.xls", "b.xlsx"):
+            with pytest.raises(ValueError, match="읽지 못했습니다") as error:
+                utils._merge_and_preprocess_files([name], temp_dir)
+            messages += str(error.value)
+
+        assert "John" not in messages + capsys.readouterr().out
 
     @pytest.mark.parametrize("failure", ["unreadable", "corrupt"])
     def test_read_error_omits_file_name(self, temp_dir, mocker, capsys, failure):

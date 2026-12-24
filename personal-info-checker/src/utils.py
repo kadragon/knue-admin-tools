@@ -226,8 +226,12 @@ def _find_excel_files(download_dir: str, file_prefix: str) -> list[str]:
     return matched_files
 
 
-def _standardize_headers(df: pd.DataFrame) -> pd.DataFrame:
-    """Rename the known header variants of one file to the standard columns."""
+def _standardize_headers(df: pd.DataFrame, id_column: str) -> pd.DataFrame:
+    """Rename the known header variants of one file to the standard columns.
+
+    Raises:
+        ValueError: If the file has rows but no ``id_column``.
+    """
     for standard, aliases in cfg.COLUMN_ALIASES.items():
         found = [alias for alias in aliases if alias in df.columns]
         if standard in df.columns or not found:
@@ -239,16 +243,15 @@ def _standardize_headers(df: pd.DataFrame) -> pd.DataFrame:
             )
         df = df.rename(columns={found[0]: standard})
 
-    # Merging would leave this file's rows without an ID, and no check reports those.
-    id_columns = (cfg.COL_EMPLOYEE_ID, cfg.COL_REGISTRANT_ID)
-    if not df.empty and not df.columns.isin(id_columns).any():
-        known = ", ".join((*id_columns, *cfg.COLUMN_ALIASES[cfg.COL_EMPLOYEE_ID]))
+    # Merging would leave this file's rows without the ID that the checks use.
+    if not df.empty and id_column not in df.columns:
+        known = ", ".join((id_column, *cfg.COLUMN_ALIASES.get(id_column, ())))
         raise ValueError(f"ID 컬럼({known})이 없는 입력 파일이 있습니다.")
     return df
 
 
 def _merge_and_preprocess_files(
-    excel_files: list[str], download_dir: str
+    excel_files: list[str], download_dir: str, id_column: str = cfg.COL_EMPLOYEE_ID
 ) -> pd.DataFrame:
     """Reads the list of Excel files, merges them into a single DataFrame,
     and preprocesses it."""
@@ -264,13 +267,13 @@ def _merge_and_preprocess_files(
                 df = pd.read_excel(file_path, engine="xlrd")
             all_dfs.append(df)
         except Exception as e:
-            # The text of an OSError contains the path.
-            reason = e.strerror if isinstance(e, OSError) and e.strerror else e
+            # The error text may contain the path or the first bytes of the file.
+            reason = isinstance(e, OSError) and e.strerror or type(e).__name__
             print_error(f"입력 파일 처리 중 오류 발생: {reason}")
             raise ValueError(f"입력 파일을 읽지 못했습니다: {reason}") from e
 
     merged_df = pd.concat(
-        [_standardize_headers(df) for df in all_dfs], ignore_index=True
+        [_standardize_headers(df, id_column) for df in all_dfs], ignore_index=True
     )
 
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
@@ -281,7 +284,7 @@ def _merge_and_preprocess_files(
             )
         except Exception as e:
             raise ValueError(
-                f"'{cfg.COL_ACCESS_TIME}' 값을 날짜로 읽지 못했습니다: {e}"
+                f"'{cfg.COL_ACCESS_TIME}' 값을 날짜로 읽지 못했습니다."
             ) from e
 
     # A blank cell makes pandas read a numeric ID column as float ("1001.0").
@@ -295,7 +298,7 @@ def _merge_and_preprocess_files(
                 .replace("", None)
             )
 
-    if cfg.COL_EMPLOYEE_ID in merged_df.columns:
+    if id_column == cfg.COL_EMPLOYEE_ID and id_column in merged_df.columns:
         blank_ids = int(merged_df[cfg.COL_EMPLOYEE_ID].isna().sum())
         if blank_ids:
             print_info(
@@ -309,13 +312,19 @@ def _merge_and_preprocess_files(
 _SOURCE_CACHE: dict[tuple[str, str], pd.DataFrame] = {}
 
 
-def load_source(download_dir: str, file_prefix: str, report_base: str) -> pd.DataFrame:
+def load_source(
+    download_dir: str,
+    file_prefix: str,
+    report_base: str,
+    id_column: str = cfg.COL_EMPLOYEE_ID,
+) -> pd.DataFrame:
     """Load this month's downloads of one log as a single standardized frame.
 
     KORUS exports carry the month they were downloaded, so the current YYYYMM is
     appended to ``file_prefix``. Each source is read once per inspection; callers
     get their own copy. Employee and registrant IDs are text without a float
-    suffix; blank IDs stay missing.
+    suffix; blank IDs stay missing. Every file with rows must have ``id_column``,
+    the ID that the checks of this log use.
 
     Raises:
         SourceError: If the files are missing, unreadable, or cannot be parsed.
@@ -325,7 +334,9 @@ def load_source(download_dir: str, file_prefix: str, report_base: str) -> pd.Dat
     if key not in _SOURCE_CACHE:
         try:
             excel_files = _find_excel_files(download_dir, month_prefix)
-            _SOURCE_CACHE[key] = _merge_and_preprocess_files(excel_files, download_dir)
+            _SOURCE_CACHE[key] = _merge_and_preprocess_files(
+                excel_files, download_dir, id_column
+            )
         except Exception as e:
             raise SourceError(report_base, str(e)) from e
     return _SOURCE_CACHE[key].copy()

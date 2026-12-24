@@ -3,6 +3,7 @@ from openpyxl import Workbook
 
 import app
 from main import generate_official_data, process_overtime_approval
+from utils.file_utils import convert_xls_to_xlsx
 
 HEADERS = ["성명", "초과근무인정시간", "출근근무일수"]
 
@@ -82,3 +83,14 @@ def test_file_error_panel_omits_the_file_name(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Permission denied" in out
     assert "가나다" not in out
+
+
+def test_unreadable_workbook_error_omits_its_content(tmp_path):
+    # xlrd quotes the first bytes of a file that is not a workbook.
+    path = tmp_path / "초과근무내역(202611).xls"
+    path.write_text("John Doe, 1001")
+
+    with pytest.raises(ValueError, match="엑셀 파일을 읽지 못했습니다") as error:
+        convert_xls_to_xlsx(str(path))
+
+    assert "John" not in app.error_text(error.value)
