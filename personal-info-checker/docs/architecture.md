@@ -58,7 +58,7 @@ The orchestrator (`src/main.py`) discovers checkers by importing `src/checkers/`
   `load_source()` renames the header variants in `COLUMN_ALIASES` to `교직원ID` and `접속일시`. `download_reason_checker` also reads the `개인정보 접속기록 조회_` files, when present, to summarize recent access.
 - **Output file naming:** `YYYYMM` is the previous month. The merged source is `{report base}_{YYYYMM}.xlsx`. `config.finding_filename` names findings `{report base}({suffix})_{YYYYMM}.xlsx`, or `{report base}_{YYYYMM}({suffix}).xlsx` for attachment 3.
 - **Output format:** `.xlsx`, written by `save_excel_with_autofit()` in `src/utils.py`
-- **Env vars:** `DOWNLOAD_DIR` (input), `SAVE_DIR` (output) — validated at startup
+- **Env vars:** `DOWNLOAD_DIR` (input), `SAVE_DIR` (output) — `main()` stops when either is unset
 
 ## Dependency Directions
 
