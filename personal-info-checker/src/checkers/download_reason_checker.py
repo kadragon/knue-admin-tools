@@ -160,10 +160,13 @@ _REQUIRED_ACCESS_LOG_COLS = frozenset(
 def _enrich_with_access_log_summary(
     download_df: pd.DataFrame,
     access_log_df: pd.DataFrame,
-    window_minutes: int,
     config: DownloadConfig | None = None,
 ) -> pd.DataFrame:
-    """Enrich download records with access log summary within ±window_minutes."""
+    """Summarize the programs each employee used just before every download.
+
+    The first of ``config.cross_ref_window_steps`` that holds an access log decides
+    how many minutes to look back.
+    """
     if config is None:
         config = DownloadConfig()
     result = download_df.copy()
@@ -289,9 +292,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     access_log_df = _load_access_logs(download_dir)
     if access_log_df is not None:
         try:
-            df = _enrich_with_access_log_summary(
-                df, access_log_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES, config
-            )
+            df = _enrich_with_access_log_summary(df, access_log_df, config)
         except Exception as e:
             print_info(
                 f"접속기록 교차 검증 중 오류 발생: {e}. 교차 검증 없이 진행합니다."

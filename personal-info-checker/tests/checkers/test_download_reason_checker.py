@@ -430,9 +430,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE,
             ]
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         assert len(result) == len(sample_download_df)
         assert cfg.COL_ACCESS_LOG_SUMMARY in result.columns
         assert "최근접속기록거리(분)" not in result.columns
@@ -448,9 +446,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         summary = result.loc[
             result[cfg.COL_EMPLOYEE_ID] == "emp1", cfg.COL_ACCESS_LOG_SUMMARY
         ].iloc[0]
@@ -466,9 +462,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         summary = result.loc[
             result[cfg.COL_EMPLOYEE_ID] == "emp1", cfg.COL_ACCESS_LOG_SUMMARY
         ].iloc[0]
@@ -485,9 +479,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         summary = result.loc[
             result[cfg.COL_EMPLOYEE_ID] == "emp1", cfg.COL_ACCESS_LOG_SUMMARY
         ].iloc[0]
@@ -504,9 +496,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         summary = result.loc[
             result[cfg.COL_EMPLOYEE_ID] == "emp1", cfg.COL_ACCESS_LOG_SUMMARY
         ].iloc[0]
@@ -522,9 +512,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         summary = result.loc[
             result[cfg.COL_EMPLOYEE_ID] == "emp1", cfg.COL_ACCESS_LOG_SUMMARY
         ].iloc[0]
@@ -539,9 +527,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         assert all(result[cfg.COL_ACCESS_LOG_SUMMARY] == "")
 
     def test_duplicate_program_shows_xN(self, sample_download_df):
@@ -558,9 +544,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회", "조회", "조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            sample_download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(sample_download_df, access_df)
         summary = result.loc[
             result[cfg.COL_EMPLOYEE_ID] == "emp1", cfg.COL_ACCESS_LOG_SUMMARY
         ].iloc[0]
@@ -586,9 +570,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(download_df, access_df)
         summary = result[cfg.COL_ACCESS_LOG_SUMMARY].iloc[0]
         assert summary == "[5분이내] 인사조회"
 
@@ -609,9 +591,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(download_df, access_df)
         summary = result[cfg.COL_ACCESS_LOG_SUMMARY].iloc[0]
         assert summary == "[5분이내] 인사조회"
 
@@ -632,9 +612,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_JOB_PERFORMANCE: ["조회"],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(download_df, access_df)
         summary = result[cfg.COL_ACCESS_LOG_SUMMARY].iloc[0]
         assert summary == "[5분이내] 인사조회"
 
@@ -653,9 +631,7 @@ class TestEnrichWithAccessLogSummary:
                 cfg.COL_ACCESS_TIME: [datetime(2023, 9, 1, 10, 2)],
             }
         )
-        result = drc._enrich_with_access_log_summary(
-            download_df, access_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES
-        )
+        result = drc._enrich_with_access_log_summary(download_df, access_df)
         assert len(result) == len(download_df)
         assert cfg.COL_ACCESS_LOG_SUMMARY in result.columns
         assert all(result[cfg.COL_ACCESS_LOG_SUMMARY] == "")
