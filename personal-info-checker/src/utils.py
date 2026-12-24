@@ -270,6 +270,16 @@ def _merge_and_preprocess_files(
     elif has_sinbun:
         merged_df = merged_df.rename(columns={"신분번호": cfg.COL_EMPLOYEE_ID})
 
+    # A blank cell makes pandas read a numeric ID column as float ("1001.0").
+    for col in (cfg.COL_EMPLOYEE_ID, cfg.COL_REGISTRANT_ID):
+        if col in merged_df.columns:
+            merged_df[col] = (
+                merged_df[col]
+                .astype("str")
+                .str.strip()
+                .str.replace(r"\.0$", "", regex=True)
+            )
+
     return merged_df
 
 
@@ -281,7 +291,8 @@ def load_source(download_dir: str, file_prefix: str, report_base: str) -> pd.Dat
 
     KORUS exports carry the month they were downloaded, so the current YYYYMM is
     appended to ``file_prefix``. Each source is read once per inspection; callers
-    get their own copy.
+    get their own copy. Employee and registrant IDs are text without a float
+    suffix; blank IDs stay missing.
 
     Raises:
         SourceError: If the files are missing, unreadable, or cannot be parsed.

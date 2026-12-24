@@ -595,27 +595,6 @@ class TestEnrichWithAccessLogSummary:
         summary = result[cfg.COL_ACCESS_LOG_SUMMARY].iloc[0]
         assert summary == "[5분이내] 인사조회"
 
-    def test_dtype_mismatch_float_vs_str(self):
-        download_df = pd.DataFrame(
-            {
-                cfg.COL_EMPLOYEE_ID: [12345.0],
-                cfg.COL_ACCESS_TIME: [datetime(2023, 9, 1, 10, 0)],
-                cfg.COL_DOWNLOAD_REASON: ["연구"],
-                cfg.COL_DOWNLOAD_COUNT: [10],
-            }
-        )
-        access_df = pd.DataFrame(
-            {
-                cfg.COL_EMPLOYEE_ID: ["12345"],
-                cfg.COL_ACCESS_TIME: [datetime(2023, 9, 1, 9, 58)],
-                cfg.COL_PROGRAM_NAME: ["인사조회"],
-                cfg.COL_JOB_PERFORMANCE: ["조회"],
-            }
-        )
-        result = drc._enrich_with_access_log_summary(download_df, access_df)
-        summary = result[cfg.COL_ACCESS_LOG_SUMMARY].iloc[0]
-        assert summary == "[5분이내] 인사조회"
-
     def test_missing_required_columns_graceful(self):
         download_df = pd.DataFrame(
             {

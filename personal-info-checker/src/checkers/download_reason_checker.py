@@ -126,11 +126,6 @@ def _is_suspicious_reason(text_input: Any) -> bool:
     )
 
 
-def _normalize_employee_id(s: pd.Series) -> pd.Series:
-    """Normalize employee IDs to handle float-to-string conversion."""
-    return s.astype(str).str.replace(r"\.0$", "", regex=True)
-
-
 def _load_access_logs(download_dir: str) -> pd.DataFrame | None:
     """Load this month's access logs, or None if they cannot be used."""
     try:
@@ -179,12 +174,6 @@ def _enrich_with_access_log_summary(
     if missing:
         print_info(f"접속기록에 필수 컬럼 누락: {missing}. 교차 검증을 건너뜁니다.")
         return result
-
-    access_log_df = access_log_df.copy()
-    access_log_df[cfg.COL_EMPLOYEE_ID] = _normalize_employee_id(
-        access_log_df[cfg.COL_EMPLOYEE_ID]
-    )
-    result[cfg.COL_EMPLOYEE_ID] = _normalize_employee_id(result[cfg.COL_EMPLOYEE_ID])
 
     window_steps = config.cross_ref_window_steps
 

@@ -1,3 +1,4 @@
+import os
 import tempfile
 from datetime import datetime
 
@@ -19,6 +20,18 @@ def temp_dir():
     """Temporary directory for file operations."""
     with tempfile.TemporaryDirectory() as tmpdir:
         yield tmpdir
+
+
+@pytest.fixture
+def write_source(temp_dir):
+    """Write a frame as this month's download of one log; returns the directory."""
+
+    def write(prefix: str, df: pd.DataFrame) -> str:
+        name = f"{prefix}{datetime.today():%Y%m}01.xlsx"
+        df.to_excel(os.path.join(temp_dir, name), index=False)
+        return temp_dir
+
+    return write
 
 
 @pytest.fixture

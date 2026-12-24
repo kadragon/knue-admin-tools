@@ -206,6 +206,24 @@ class TestMergeAndPreprocessFiles:
         assert "교직원ID" in result.columns
         assert "신분번호" not in result.columns
 
+    @pytest.mark.parametrize("column", ["교번", "신분번호", "등록자신분번호"])
+    def test_merge_and_preprocess_files_id_text(self, temp_dir, column):
+        """IDs read as float, int or padded text load as the same text."""
+        # pandas drops a fully blank row, so the blank ID needs a second column.
+        pd.DataFrame({column: [1001, None], "a": 1}).to_excel(
+            f"{temp_dir}/a.xlsx", index=False
+        )
+        pd.DataFrame({column: [1001]}).to_excel(f"{temp_dir}/b.xlsx", index=False)
+        pd.DataFrame({column: ["1001 "]}).to_excel(f"{temp_dir}/c.xlsx", index=False)
+
+        result = utils._merge_and_preprocess_files(
+            ["a.xlsx", "b.xlsx", "c.xlsx"], temp_dir
+        )
+
+        ids = result.iloc[:, 0]
+        assert ids.dropna().tolist() == ["1001"] * 3
+        assert ids.isna().tolist() == [False, True, False, False]
+
 
 class TestLoadAndSaveSource:
     def test_reads_only_files_of_the_current_month(
