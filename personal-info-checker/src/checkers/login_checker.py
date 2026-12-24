@@ -10,7 +10,9 @@ to separate Excel files.
 """
 
 import logging
+import re
 from functools import partial
+from itertools import pairwise
 
 import numpy as np
 import pandas as pd
@@ -118,10 +120,21 @@ def _split_into_clusters(
 logger = logging.getLogger(__name__)
 
 
+_IPV4_SHAPE = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
+
+
 def _ip_octets(ip: object) -> list[str] | None:
-    """Split an address into its four octets, or None if it is blank or malformed."""
-    parts = str(ip).split(".")
-    return parts if len(parts) == 4 else None
+    """Split an address into its four octets, or None if it is not an IPv4 address.
+
+    Octets are read as decimal and returned without leading zeros, so
+    ``192.168.001.010`` and ``192.168.1.10`` are the same address. So is the
+    IPv4-mapped form ``::ffff:192.168.1.10``.
+    """
+    text = str(ip).strip().lower().removeprefix("::ffff:")
+    if not _IPV4_SHAPE.fullmatch(text):
+        return None
+    octets = [int(part) for part in text.split(".")]
+    return [str(octet) for octet in octets] if max(octets) <= 255 else None
 
 
 def _is_private_ip_octets(octets: list[str]) -> bool:
@@ -174,7 +187,7 @@ def _estimate_ip_switch_reason(
     Appends a fast-switch suffix if any consecutive different-IP logins
     occur within ip_fast_switch_minutes minutes.
 
-    Blank and malformed IPs (not 4 octets) are skipped during classification.
+    Blank IPs and those that are not IPv4 are skipped during classification.
 
     Parameters:
         df: DataFrame with COL_EMPLOYEE_ID, COL_ACCESS_TIME, COL_IP columns.
@@ -205,7 +218,8 @@ def _estimate_ip_switch_reason(
                 if parts is None:
                     logger.warning("Skipping malformed IP '***' for employee '***'")
                     continue
-                octets.append(parts)
+                if parts not in octets:
+                    octets.append(parts)
 
             if not octets:
                 result.loc[cluster.index, cfg.COL_ESTIMATED_REASON] = ""
@@ -233,15 +247,16 @@ def _estimate_ip_switch_reason(
             # Check for fast IP switching within the cluster
             # (cluster is already sorted by _split_into_clusters)
             has_fast_switch = False
-            has_valid_ip = [_ip_octets(ip) is not None for ip in cluster[cfg.COL_IP]]
-            valid = cluster[has_valid_ip]
-            for i in range(1, len(valid)):
-                prev_row = valid.iloc[i - 1]
-                curr_row = valid.iloc[i]
-                if prev_row[cfg.COL_IP] != curr_row[cfg.COL_IP]:
-                    time_diff = (
-                        curr_row[cfg.COL_ACCESS_TIME] - prev_row[cfg.COL_ACCESS_TIME]
-                    )
+            logins = [
+                (time, parts)
+                for time, ip in zip(
+                    cluster[cfg.COL_ACCESS_TIME], cluster[cfg.COL_IP], strict=True
+                )
+                if (parts := _ip_octets(ip)) is not None
+            ]
+            for (prev_time, prev_ip), (curr_time, curr_ip) in pairwise(logins):
+                if prev_ip != curr_ip:
+                    time_diff = curr_time - prev_time
                     if time_diff <= pd.Timedelta(minutes=config.ip_fast_switch_minutes):
                         has_fast_switch = True
                         break
@@ -265,7 +280,7 @@ def _filter_ip_switch(
 ) -> pd.DataFrame:
     """
     Filters users who logged in from multiple unique IP addresses within a
-    defined time window. Blank and malformed addresses do not count.
+    defined time window. Only IPv4 addresses count; blank and other values do not.
 
     Parameters:
         df (pd.DataFrame): DataFrame containing login records. Expected columns include
@@ -291,16 +306,17 @@ def _filter_ip_switch(
         config = LoginConfig()
 
     ips = df[cfg.COL_IP]
-    has_valid_ip = np.array([_ip_octets(ip) is not None for ip in ips], dtype=bool)
-    malformed = int(ips.notna().sum() - has_valid_ip.sum())
+    octets = [_ip_octets(ip) for ip in ips]
+    addresses = [None if parts is None else ".".join(parts) for parts in octets]
+    malformed = int(ips.notna().sum()) - sum(a is not None for a in addresses)
     if malformed:
         print_info(
-            f"경고: 형식이 올바르지 않은 IP {malformed}건은 "
+            f"경고: IPv4 형식이 아닌 IP {malformed}건은 "
             "IP 변경 검사에서 IP 수에 포함하지 않습니다."
         )
 
     flagged = rows_in_bursts(
-        df.assign(**{cfg.COL_IP: ips.where(has_valid_ip)}),
+        df.assign(**{cfg.COL_IP: pd.Series(addresses, df.index, dtype=object)}),
         np.timedelta64(config.ip_switch_window_hours, "h"),
         config.ip_switch_min_ips,
         distinct_col=cfg.COL_IP,
