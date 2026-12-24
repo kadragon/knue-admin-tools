@@ -6,9 +6,12 @@ from dataclasses import dataclass, field
 
 # --- 일반 설정 ---
 COL_ACCESS_TIME = "접속일시"
-COL_ALT_ACCESS_TIME_1 = "접근일시"
-COL_ALT_ACCESS_TIME_2 = "일시"
 COL_EMPLOYEE_ID = "교직원ID"
+# Headers KORUS exports use for each standard column, in order of preference
+COLUMN_ALIASES = {
+    COL_ACCESS_TIME: ("접근일시", "일시"),
+    COL_EMPLOYEE_ID: ("교번", "신분번호"),
+}
 EXCEL_EXTENSIONS = (".xlsx", ".xls")
 SHEET_NAME_MAX_CHARS = 31
 

@@ -224,6 +224,34 @@ class TestMergeAndPreprocessFiles:
         assert ids.dropna().tolist() == ["1001"] * 3
         assert ids.isna().tolist() == [False, True, False, False]
 
+    @pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0)])
+    def test_load_source_mixed_headers(self, temp_dir, order):
+        """Files of one log may use different headers for the ID and time."""
+        headers = [("교직원ID", "접속일시"), ("교번", "접근일시"), ("신분번호", "일시")]
+        prefix = f"log_{datetime.today():%Y%m}"
+        for number, (id_col, time_col) in enumerate(headers):
+            pd.DataFrame(
+                {id_col: [1001 + number], time_col: ["2023-09-01 10:00:00"]}
+            ).to_excel(f"{temp_dir}/{prefix}_{order[number]}.xlsx", index=False)
+
+        result = utils.load_source(temp_dir, "log_", "report")
+
+        assert sorted(result.columns) == ["교직원ID", "접속일시"]
+        assert sorted(result["교직원ID"]) == ["1001", "1002", "1003"]
+        assert result["접속일시"].notna().all()
+
+    def test_load_source_unknown_id_header(self, temp_dir):
+        prefix = f"log_{datetime.today():%Y%m}"
+        pd.DataFrame({"교번": [1001]}).to_excel(
+            f"{temp_dir}/{prefix}_1.xlsx", index=False
+        )
+        pd.DataFrame({"사번": [1002]}).to_excel(
+            f"{temp_dir}/{prefix}_2.xlsx", index=False
+        )
+
+        with pytest.raises(utils.SourceError, match="ID 컬럼.*교번.*신분번호"):
+            utils.load_source(temp_dir, "log_", "report")
+
 
 class TestLoadAndSaveSource:
     def test_reads_only_files_of_the_current_month(

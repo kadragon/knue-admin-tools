@@ -213,6 +213,27 @@ def _find_excel_files(download_dir: str, file_prefix: str) -> list[str]:
     return matched_files
 
 
+def _standardize_headers(df: pd.DataFrame) -> pd.DataFrame:
+    """Rename the known header variants of one file to the standard columns."""
+    for standard, aliases in cfg.COLUMN_ALIASES.items():
+        found = [alias for alias in aliases if alias in df.columns]
+        if standard in df.columns or not found:
+            continue
+        if len(found) > 1:
+            print_info(
+                f"경고: 입력 파일에 '{found[0]}'과 '{found[1]}' 컬럼이 모두 존재합니다. "
+                f"'{found[0]}'을 '{standard}'로 우선 사용합니다."
+            )
+        df = df.rename(columns={found[0]: standard})
+
+    # Merging would leave this file's rows without an ID, and no check reports those.
+    id_columns = (cfg.COL_EMPLOYEE_ID, cfg.COL_REGISTRANT_ID)
+    if not df.empty and not df.columns.isin(id_columns).any():
+        known = ", ".join((*id_columns, *cfg.COLUMN_ALIASES[cfg.COL_EMPLOYEE_ID]))
+        raise ValueError(f"ID 컬럼({known})이 없는 입력 파일이 있습니다.")
+    return df
+
+
 def _merge_and_preprocess_files(
     excel_files: list[str], download_dir: str
 ) -> pd.DataFrame:
@@ -233,17 +254,9 @@ def _merge_and_preprocess_files(
             print_error(f"'{file_name}' 파일 처리 중 오류 발생: {e}")
             raise ValueError(f"입력 파일을 읽지 못했습니다: {e}") from e
 
-    merged_df = pd.concat(all_dfs, ignore_index=True)
-
-    # Standardize access time columns ("접근일시", "일시") to the standard name
-    if cfg.COL_ALT_ACCESS_TIME_1 in merged_df.columns:
-        merged_df = merged_df.rename(
-            columns={cfg.COL_ALT_ACCESS_TIME_1: cfg.COL_ACCESS_TIME}
-        )
-    elif cfg.COL_ALT_ACCESS_TIME_2 in merged_df.columns:
-        merged_df = merged_df.rename(
-            columns={cfg.COL_ALT_ACCESS_TIME_2: cfg.COL_ACCESS_TIME}
-        )
+    merged_df = pd.concat(
+        [_standardize_headers(df) for df in all_dfs], ignore_index=True
+    )
 
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
     if cfg.COL_ACCESS_TIME in merged_df.columns:
@@ -255,20 +268,6 @@ def _merge_and_preprocess_files(
             raise ValueError(
                 f"'{cfg.COL_ACCESS_TIME}' 값을 날짜로 읽지 못했습니다: {e}"
             ) from e
-
-    # "교번" 또는 "신분번호" 컬럼을 "교직원ID"로 표준화
-    has_gyobeon = "교번" in merged_df.columns
-    has_sinbun = "신분번호" in merged_df.columns
-
-    if has_gyobeon and has_sinbun:
-        print_info(
-            "경고: 입력 파일에 '교번'과 '신분번호' 컬럼이 모두 존재합니다. "
-            "'교번'을 '교직원ID'로 우선 사용합니다."
-        )
-    if has_gyobeon:
-        merged_df = merged_df.rename(columns={"교번": cfg.COL_EMPLOYEE_ID})
-    elif has_sinbun:
-        merged_df = merged_df.rename(columns={"신분번호": cfg.COL_EMPLOYEE_ID})
 
     # A blank cell makes pandas read a numeric ID column as float ("1001.0").
     for col in (cfg.COL_EMPLOYEE_ID, cfg.COL_REGISTRANT_ID):
