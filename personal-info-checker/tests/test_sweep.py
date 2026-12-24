@@ -49,10 +49,18 @@ def _sweep(root: Path, source: str) -> str:
         "row[cfg.COL_DOWNLOAD_REASON]",
         '"IP: %s", ip',
         'f"IP {ip}"',
+        '"IP주소: %s", ip',
+        '"사용자ID: %s", user',
     ],
 )
 def test_personal_column_in_a_log_call_is_a_finding(tmp_path, argument):
     assert "[gp3-pii]" in _sweep(tmp_path, f"logger.warning({argument})\n")
+
+
+def test_root_logger_call_is_checked(tmp_path):
+    source = f'logging.warning(row["{cfg.COL_DOWNLOAD_REASON}"])\n'
+
+    assert "[gp3-pii]" in _sweep(tmp_path, source)
 
 
 def test_masked_warning_of_the_login_checker_is_clean(tmp_path):
