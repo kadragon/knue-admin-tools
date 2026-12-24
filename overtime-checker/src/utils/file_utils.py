@@ -3,6 +3,7 @@ Contains utility functions for file system operations like finding, copying, and
 """
 import os
 import shutil
+import stat
 from typing import Tuple
 
 import pandas as pd
@@ -61,8 +62,8 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
     if downloads:
         save_path = os.path.join(work_dir, f"{target_filename}{prev_month}).xls")
         # Versions before 0.1.4 also copied the mode, so the old copy may be read-only.
-        if os.path.exists(save_path):
-            os.chmod(save_path, 0o600)
+        if os.path.exists(save_path) and not os.access(save_path, os.W_OK):
+            os.chmod(save_path, os.stat(save_path).st_mode | stat.S_IWUSR)
         shutil.copyfile(max(downloads, key=os.path.getmtime), save_path)
         return save_path
 

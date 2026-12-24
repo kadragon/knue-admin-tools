@@ -53,6 +53,17 @@ def test_rerun_replaces_a_read_only_copy(folders):
     assert _processed(download, work) == "b.xls"
 
 
+def test_rerun_keeps_the_mode_of_a_writable_copy(folders):
+    download, work = folders
+    _download(download, "a.xls", 1000)
+    copy = find_target_excel_file("초과근무월집계", str(download), str(work))
+    os.chmod(copy, 0o660)
+    before = os.stat(copy).st_mode
+
+    find_target_excel_file("초과근무월집계", str(download), str(work))
+    assert os.stat(copy).st_mode == before
+
+
 def test_newer_file_that_is_not_xls_is_ignored(folders):
     download, work = folders
     _download(download, "a.xls", 1000)
