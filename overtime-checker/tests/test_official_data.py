@@ -118,3 +118,28 @@ def test_name_without_a_monthly_row_gets_a_notice(tmp_path, capsys):
     (unknown,) = [line for line in lines if line.startswith("B | ")]
     assert "월집계에 이 성명의 행이 없습니다" in unknown
     assert "A | 34 | 20 |  0" in lines
+
+
+def test_unreadable_monthly_value_gets_a_notice(tmp_path, capsys):
+    path = tmp_path / "초과근무월집계(202611).xlsx"
+    book = Workbook()
+    for row in (
+        HEADERS,
+        [None] * 3,
+        ["A", "bad", 20],
+        ["B", 12, "bad"],
+        ["C", "bad", "bad"],
+        ["D", None, None],
+    ):
+        book.active.append(row)
+    book.save(path)
+
+    generate_official_data(str(path), {"A": 7}, ["A", "B", "C", "D"])
+
+    lines = capsys.readouterr().out.splitlines()
+    notices = {line[0]: line for line in lines if "읽을 수 없습니다" in line}
+    assert set(notices) == {"A", "B", "C"}
+    assert "월집계의 초과근무인정시간 값을" in notices["A"]
+    assert "월집계의 출근근무일수 값을" in notices["B"]
+    assert "월집계의 초과근무인정시간, 출근근무일수 값을" in notices["C"]
+    assert "D |  0 |  0 |  0" in lines

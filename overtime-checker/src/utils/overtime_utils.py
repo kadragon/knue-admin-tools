@@ -65,7 +65,8 @@ def officialDataMaker(
     to print a summary for specific individuals provided via ``official_data_names``.
 
     The files are joined by name only, so a name with no monthly row or with
-    several gets a notice instead of figures.
+    several gets a notice instead of figures. So does a name whose monthly
+    values cannot be read; a blank cell counts as 0.
 
     Args:
         filename (str): Path to the overtime monthly aggregate Excel file.
@@ -78,7 +79,7 @@ def officialDataMaker(
     wb = openpyxl.load_workbook(filename)
     ws = wb[wb.sheetnames[0]]
 
-    data: Dict[str, List[List[int]]] = {}
+    data: Dict[str, List[List[int | None]]] = {}
 
     # 헤더에서 필요한 컬럼 인덱스 찾기
     header_map = {}
@@ -112,7 +113,7 @@ def officialDataMaker(
         attendance_value = ws.cell(row=i, column=attendance_col).value
         
         # 초과근무시간 파싱
-        overtime_hours = 0
+        overtime_hours: int | None = 0
         if overtime_value:
             try:
                 # Handles "34" and "0034 : 01" formats
@@ -120,14 +121,16 @@ def officialDataMaker(
                 if overtime_str:
                     overtime_hours = int(overtime_str)
             except ValueError:
+                overtime_hours = None
                 logging.warning(f"초과근무월집계 파일 행 {i}: 초과근무인정시간을 읽을 수 없습니다.")
 
         # 출근근무일수 파싱
-        attendance_days = 0
+        attendance_days: int | None = 0
         if attendance_value:
             try:
                 attendance_days = int(attendance_value)
             except (ValueError, TypeError):
+                attendance_days = None
                 logging.warning(f"초과근무월집계 파일 행 {i}: 출근근무일수를 읽을 수 없습니다.")
         
         data.setdefault(name, []).append([overtime_hours, attendance_days])
@@ -147,6 +150,18 @@ def officialDataMaker(
                   "합치지 않았습니다. 원본 파일에서 직접 확인해 주세요.")
             continue
         overtime_hours, attendance_days = rows[0]
+        unreadable = [
+            header
+            for header, value in (
+                ('초과근무인정시간', overtime_hours),
+                ('출근근무일수', attendance_days),
+            )
+            if value is None
+        ]
+        if unreadable:
+            print(f"{name} | ⚠️ 월집계의 {', '.join(unreadable)} 값을 읽을 수 없습니다. "
+                  "원본 파일에서 직접 확인해 주세요.")
+            continue
         print("%s | %2d | %2d | %2d" %
               (name, overtime_hours, attendance_days, overtime_count))
 
