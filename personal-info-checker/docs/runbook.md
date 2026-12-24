@@ -62,14 +62,21 @@ bash scripts/sweep.sh --quick # lint only
 
 ## Common Failure Modes
 
-| Error | Code | Resolution |
-|-------|------|------------|
-| `DOWNLOAD_DIR not set` | CFG-001 | Set `DOWNLOAD_DIR` in `.env` or environment |
-| `SAVE_DIR not set` | CFG-002 | Set `SAVE_DIR` in `.env` or environment |
-| `Input directory not found` | FS-001 | Verify the path in `DOWNLOAD_DIR` exists |
-| `No matching input files` | FS-002 | Check that the filename starts with the prefix of the checker followed by the current `YYYYMM`; prefixes are in `src/config.py` |
-| `Missing required column` | DATA-001 | Source file is missing a required Korean column; verify schema |
-| `Unparseable date/time` | DATA-002 | `접속일시` column has unexpected format; check source file |
+The program has no error codes, and its exit status is `0` even when checks were
+skipped (see [conventions.md](conventions.md#exit-status)). Look for these messages in
+the console output; the summary lists the checks that did not run.
+
+| Message | Resolution |
+|---------|------------|
+| `DOWNLOAD_DIR 환경 변수가 설정되지 않았습니다.` | Set `DOWNLOAD_DIR` in `.env` or environment |
+| `SAVE_DIR 환경 변수가 설정되지 않았습니다.` | Set `SAVE_DIR` in `.env` or environment |
+| `다운로드 디렉토리를 찾을 수 없습니다` | Verify the path in `DOWNLOAD_DIR` exists |
+| `로 시작하는 파일을 찾을 수 없습니다.` | Check that the filename starts with the prefix of the checker followed by the current `YYYYMM`; prefixes are in `src/config.py` |
+| `입력 파일을 읽지 못했습니다` | Open the downloaded file in Excel; download it again if it is damaged |
+| `ID 컬럼(…)이 없는 입력 파일이 있습니다.` | A source file lacks the ID column named in the message; check its header row |
+| `'접속일시' 값을 날짜로 읽지 못했습니다.` | The access time column has an unexpected format; check the source file |
+| `병합 파일을 저장하지 못했습니다` | Check the free space and write permission of `SAVE_DIR` and the reason in the message |
+| `검사 중 오류 발생` | One check failed, for example on a missing column; the message names the check and the reason |
 
 ## Dependency Updates
 

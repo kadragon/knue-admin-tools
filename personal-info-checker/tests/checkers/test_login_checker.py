@@ -602,6 +602,37 @@ class TestMalformedIp:
         assert "1건" in out
         assert "10.1" not in out
 
+    @pytest.mark.parametrize(
+        "ip",
+        ["192.168.1.999", "192.168.1.x", "192.168.1.-1", "192.168.1.", "2001:db8::1"],
+    )
+    def test_impossible_address_does_not_count(self, capsys, ip):
+        valid = [(0, "192.168.1.10"), (45, "192.168.1.30")]
+
+        assert lc._filter_ip_switch(self._frame([*valid, (20, ip)])).empty
+
+        out = capsys.readouterr().out
+        assert "1건" in out
+        assert ip not in out
+
+        flagged = lc._filter_ip_switch(
+            self._frame([*valid, (20, ip), (30, "192.168.1.20")])
+        )
+        assert len(flagged) == 4
+        assert (flagged[cfg.COL_UNIQUE_IP_COUNT] == 3).all()
+
+    @pytest.mark.parametrize("spelling", ["192.168.001.010", "::ffff:192.168.1.10"])
+    def test_two_spellings_are_one_address(self, capsys, spelling):
+        same = [(0, "192.168.1.10"), (2, spelling), (45, "192.168.1.30")]
+
+        assert lc._filter_ip_switch(self._frame(same)).empty
+        assert "경고" not in capsys.readouterr().out
+
+        flagged = lc._filter_ip_switch(self._frame([*same, (55, "192.168.1.020")]))
+        assert (flagged[cfg.COL_UNIQUE_IP_COUNT] == 3).all()
+        assert (flagged[cfg.COL_UNIQUE_SUBNET_COUNT] == 1).all()
+        assert (flagged[cfg.COL_ESTIMATED_REASON] == cfg.REASON_SAME_SUBNET).all()
+
     def test_flagged_window_keeps_the_malformed_row(self):
         df = self._frame(
             [

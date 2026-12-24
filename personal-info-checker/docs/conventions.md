@@ -29,33 +29,33 @@ Private helpers need one-line docstrings only if the purpose is non-obvious.
 
 ## Error Handling
 
-### Error Catalog
+The program has no error codes. It prints a Korean message through `src/display.py`
+and goes on with the rest of the inspection where it can.
 
-| Code | Category | Meaning | Exit code |
-|------|----------|---------|-----------|
-| CFG-001 | Configuration | DOWNLOAD_DIR not set | 1 |
-| CFG-002 | Configuration | SAVE_DIR not set | 1 |
-| CFG-003 | Configuration | Invalid env var value | 1 |
-| FS-001 | File System | Input directory not found | 2 |
-| FS-002 | File System | No matching input files | 2 |
-| FS-003 | File System | Cannot write output directory | 2 |
-| FS-004 | File System | Input file read error | 2 |
-| DATA-001 | Data | Missing required column | 3 |
-| DATA-002 | Data | Unparseable date/time value | 3 |
-| DATA-003 | Data | Empty input file | 3 |
-| DATA-004 | Data | Schema version mismatch | 3 |
-| RT-001 | Runtime | Unexpected pandas error | 4 |
-| RT-002 | Runtime | Output write failure | 4 |
-| RT-003 | Runtime | Checker raised unexpected exception | 4 |
+### Failure Handling
 
-Exit codes: 0 success, 1 config, 2 filesystem, 3 data, 4 runtime, 5 unexpected.
+| Failure | Handled in | Console output | Effect |
+|---------|------------|----------------|--------|
+| `SAVE_DIR` or `DOWNLOAD_DIR` not set | `main()` | `오류:` with the variable name | Ends before any check |
+| Source missing, unreadable or not parsable; merged workbook not saved | `SourceError` in `discover_and_run_checkers()` | `▶` with the reason and `이 검사는 건너뜁니다.` | Skips that checker, listed in the summary |
+| One check fails | `CheckerResult.record()` | `오류:` with the check and the reason | Skips that check, listed in the summary |
+| Any other exception in a checker | `discover_and_run_checkers()` | `오류:` with the module name and the reason | Skips that checker, listed in the summary |
+| ZIP or HWPX output fails | `_run_inspection()` | `오류:` with the step and the reason | Goes on; not listed in the summary |
 
-### Logging Pattern
+Messages and troubleshooting steps are in [runbook.md](runbook.md).
 
-- `logging.error()` — fatal; always results in non-zero exit.
-- `logging.warning()` — non-fatal; checker skips the record and continues.
-- `logging.info()` — progress milestones.
-- `logging.debug()` — dev-only; never committed with `level=DEBUG` as default.
+### Exit Status
+
+- `0`: `main()` returned. This includes a missing environment variable and skipped
+  checks, so read the console output and the summary, not the status.
+- `1`: an exception that `main()` does not catch, with a traceback. For example,
+  the folder under `SAVE_DIR` cannot be created.
+
+### Output Channels
+
+- `print_error()`: a failure from the table above.
+- `print_info()`: progress, skipped checkers, and warnings (`경고:`) about input rows.
+- `logger.warning()`: a value that a check ignores, masked with `***`.
 
 ## PIPA / Security Conventions
 

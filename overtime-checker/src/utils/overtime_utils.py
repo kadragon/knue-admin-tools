@@ -64,8 +64,8 @@ def officialDataMaker(
     Reads an overtime monthly aggregate file and combines it with overtime counts
     to print a summary for specific individuals provided via ``official_data_names``.
 
-    The files are joined by name only, so a name with several monthly rows gets a
-    notice instead of figures.
+    The files are joined by name only, so a name with no monthly row or with
+    several gets a notice instead of figures.
 
     Args:
         filename (str): Path to the overtime monthly aggregate Excel file.
@@ -137,7 +137,11 @@ def officialDataMaker(
 
     for name in official_data_names:
         overtime_count = overtimeNameCnt.get(name, 0)
-        rows = data.get(name, [[0, 0]])
+        rows = data.get(name)
+        if rows is None:
+            print(f"{name} | ⚠️ 월집계에 이 성명의 행이 없습니다. "
+                  "입력한 이름과 원본 파일을 확인해 주세요.")
+            continue
         if len(rows) > 1:
             print(f"{name} | ⚠️ 월집계에 성명이 같은 행이 {len(rows)}개 있어 "
                   "합치지 않았습니다. 원본 파일에서 직접 확인해 주세요.")

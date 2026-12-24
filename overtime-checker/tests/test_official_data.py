@@ -109,3 +109,12 @@ def test_shared_name_is_reported_instead_of_mixed(tmp_path, capsys):
     (shared,) = [line for line in lines if line.startswith("A | ")]
     assert "성명이 같은 행이 2개" in shared
     assert "B | 12 | 18 |  3" in lines
+
+
+def test_name_without_a_monthly_row_gets_a_notice(tmp_path, capsys):
+    generate_official_data(_monthly_file(tmp_path, HEADERS), {"B": 2}, ["A", "B"])
+
+    lines = capsys.readouterr().out.splitlines()
+    (unknown,) = [line for line in lines if line.startswith("B | ")]
+    assert "월집계에 이 성명의 행이 없습니다" in unknown
+    assert "A | 34 | 20 |  0" in lines
