@@ -60,7 +60,9 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
     ]
     if downloads:
         save_path = os.path.join(work_dir, f"{target_filename}{prev_month}).xls")
-        # copyfile leaves out the mode: a read-only copy would block the next run.
+        # Versions before 0.1.4 also copied the mode, so the old copy may be read-only.
+        if os.path.exists(save_path):
+            os.chmod(save_path, 0o600)
         shutil.copyfile(max(downloads, key=os.path.getmtime), save_path)
         return save_path
 
