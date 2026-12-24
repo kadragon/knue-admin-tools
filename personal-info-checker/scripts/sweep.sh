@@ -27,7 +27,7 @@ echo -e "  Date: $(date '+%Y-%m-%d %H:%M')"
 # ── 1. Lint scan ─────────────────────────────────────────────
 echo -e "${CYAN}[1/5] Lint scan...${NC}"
 lint_output=""
-if ! lint_output=$(uv run ruff check src 2>/dev/null); then
+if ! lint_output=$(uv run ruff check src tests scripts 2>/dev/null); then
     FINDINGS+=("[lint] ruff: $lint_output")
     echo -e "  ${YELLOW}Issues found${NC}"
 else

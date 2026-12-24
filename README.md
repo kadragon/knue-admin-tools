@@ -17,7 +17,7 @@ configuration and input requirements.
 ## Verification
 
 GitHub Actions runs the overtime tests and the KORUS Ruff, format, mypy,
-pytest, and harness checks on PRs and pushes to `main`. The overtime Bandit
+Bandit, pytest, and harness checks on PRs and pushes to `main`. The overtime Bandit
 workflow publishes SARIF on those events and on its weekly schedule.
 
 From the repository root, run the test suites independently:

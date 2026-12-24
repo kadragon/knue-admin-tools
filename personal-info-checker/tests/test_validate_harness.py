@@ -1,7 +1,7 @@
 """Regression tests for scripts/validate-harness.sh maturity level logic.
 
 Focus: WARN count must NOT gate maturity levels — only FAIL does.
-See tasks.md PR #109 items and docs/runbook.md for script purpose.
+See docs/runbook.md for script purpose.
 """
 
 import json
@@ -216,8 +216,7 @@ class TestWarnDoesNotGateLevel:
     def test_level3_with_one_benign_warn(self, tmp_path: Path) -> None:
         """A benign WARN (missing optional doc) must NOT drop the level to 2.
 
-        This is the regression case for tasks.md PR #109:
-          'validate-harness.sh: Level 3 WARN gate may be too strict'
+        This is a regression case: the Level 3 WARN gate was too strict.
 
         Before the fix: script printed LEVEL 2 when WARN > 0 → this test FAILED.
         After the fix:  script prints LEVEL 3 regardless of WARN count → PASSES.
