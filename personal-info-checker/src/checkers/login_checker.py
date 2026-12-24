@@ -23,6 +23,7 @@ from ..utils import (
     CheckSpec,
     filter_by_time_conditions,
     load_source,
+    rows_in_bursts,
     run_pipeline,
     save_merged_excel,
 )
@@ -303,59 +304,10 @@ def _filter_ip_switch(
     if config is None:
         config = LoginConfig()
 
-    # Rows with a missing timestamp never fell inside any window under the original
-    # per-row mask (NaT comparisons are False). Drop them up front so NaT does not
-    # sort to the array end and form a spurious qualifying window.
-    df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
-
-    # Vectorized sliding window. Per employee, window bounds stay bit-identical to
-    # the original per-row mask  (t >= t_i) & (t <= t_i + window):
-    #   lo_i = searchsorted(t, t_i,          "left")   -> first t >= t_i
-    #   hi_i = searchsorted(t, t_i + window, "right")  -> first t  > t_i + window
-    # A row is flagged iff it falls in any window holding >= min_ips distinct
-    # (non-null) IPs; the union of qualifying [lo_i, hi_i) ranges is a difference
-    # array. See tools/bench_filters_parity.py for the equivalence proof.
-    window = np.timedelta64(config.ip_switch_window_hours, "h")
-    min_ips = config.ip_switch_min_ips
-    flagged: list[np.ndarray] = []
-
-    for _, group in df.groupby(cfg.COL_EMPLOYEE_ID, sort=False):
-        original_index = group.index.to_numpy()
-        times = group[cfg.COL_ACCESS_TIME].to_numpy()
-        order = np.argsort(times, kind="mergesort")
-        times = times[order]
-        original_index = original_index[order]
-        # factorize IPs; NaN/None -> code -1 so they are excluded (mirrors .dropna())
-        ip_codes, _ = pd.factorize(
-            pd.Series(group[cfg.COL_IP].to_numpy()[order]), use_na_sentinel=True
-        )
-        n = times.size
-
-        lo = np.searchsorted(times, times, side="left")
-        hi = np.searchsorted(times, times + window, side="right")
-        diff = np.zeros(n + 1, dtype=np.int64)
-        any_qualifying = False
-        for i in range(n):
-            segment = ip_codes[lo[i] : hi[i]]
-            segment = segment[segment >= 0]
-            if segment.size and np.unique(segment).size >= min_ips:
-                diff[lo[i]] += 1
-                diff[hi[i]] -= 1
-                any_qualifying = True
-        if not any_qualifying:
-            continue
-
-        covered = np.cumsum(diff[:-1]) > 0
-        flagged.append(original_index[covered])
-
-    if not flagged:
-        empty_df = pd.DataFrame(columns=df.columns)
-        empty_df[cfg.COL_ESTIMATED_REASON] = pd.Series(dtype="str")
-        empty_df[cfg.COL_RISK_LEVEL] = pd.Series(dtype="str")
-        empty_df[cfg.COL_UNIQUE_IP_COUNT] = pd.Series(dtype="int")
-        empty_df[cfg.COL_UNIQUE_SUBNET_COUNT] = pd.Series(dtype="int")
-        return empty_df
-
-    idx = np.sort(np.concatenate(flagged))
-    result_df = df.loc[idx].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
-    return _estimate_ip_switch_reason(result_df, config)
+    flagged = rows_in_bursts(
+        df,
+        np.timedelta64(config.ip_switch_window_hours, "h"),
+        config.ip_switch_min_ips,
+        distinct_col=cfg.COL_IP,
+    )
+    return _estimate_ip_switch_reason(flagged, config)

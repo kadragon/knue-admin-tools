@@ -26,6 +26,7 @@ from ..utils import (
     SourceError,
     filter_by_time_conditions,
     load_source,
+    rows_in_bursts,
     run_pipeline,
     save_merged_excel,
 )
@@ -435,47 +436,4 @@ def _filter_high_freq_download(
     if config is None:
         config = DownloadConfig()
 
-    # Rows with a missing timestamp never fell inside any window under the original
-    # per-row mask (NaT comparisons are False). Drop them up front so NaT does not
-    # sort to the array end and form a spurious qualifying window.
-    df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
-
-    if df.empty:
-        return pd.DataFrame(columns=df.columns)
-
-    # Vectorized sliding window. Per employee, window bounds are kept bit-identical
-    # to the original per-row mask  (t >= t_i) & (t <= t_i + 1h):
-    #   lo_i = searchsorted(t, t_i,      "left")   -> first t >= t_i
-    #   hi_i = searchsorted(t, t_i + 1h, "right")  -> first t  > t_i + 1h
-    # A row is flagged iff it falls in any window whose row count >= threshold;
-    # the union of qualifying [lo_i, hi_i) ranges is computed with a difference
-    # array. See tools/bench_filters_parity.py for the equivalence proof.
-    window = np.timedelta64(1, "h")
-    threshold = config.frequency_threshold
-    flagged: list[np.ndarray] = []
-
-    for _, group in df.groupby(cfg.COL_EMPLOYEE_ID, sort=False):
-        original_index = group.index.to_numpy()
-        times = group[cfg.COL_ACCESS_TIME].to_numpy()
-        order = np.argsort(times, kind="mergesort")
-        times = times[order]
-        original_index = original_index[order]
-        n = times.size
-
-        lo = np.searchsorted(times, times, side="left")
-        hi = np.searchsorted(times, times + window, side="right")
-        qualifying = np.nonzero((hi - lo) >= threshold)[0]
-        if qualifying.size == 0:
-            continue
-
-        diff = np.zeros(n + 1, dtype=np.int64)
-        np.add.at(diff, lo[qualifying], 1)
-        np.add.at(diff, hi[qualifying], -1)
-        covered = np.cumsum(diff[:-1]) > 0
-        flagged.append(original_index[covered])
-
-    if not flagged:
-        return pd.DataFrame(columns=df.columns)
-
-    idx = np.sort(np.concatenate(flagged))
-    return df.loc[idx].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
+    return rows_in_bursts(df, np.timedelta64(1, "h"), config.frequency_threshold)
