@@ -63,25 +63,6 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     )
     save_merged_excel(df, save_dir, cfg.LOGIN_CHECK_REPORT_BASE, prev_month)
 
-    _off_hours = partial(
-        filter_by_time_conditions,
-        time_col=cfg.COL_ACCESS_TIME,
-        employee_id_col=cfg.COL_EMPLOYEE_ID,
-        check_off_hours=True,
-        check_holidays_weekends=False,
-        off_hours_start=config.off_hours_start,
-        off_hours_end=config.off_hours_end,
-    )
-    _holiday = partial(
-        filter_by_time_conditions,
-        time_col=cfg.COL_ACCESS_TIME,
-        employee_id_col=cfg.COL_EMPLOYEE_ID,
-        check_off_hours=False,
-        check_holidays_weekends=True,
-        off_hours_start=0,
-        off_hours_end=0,
-    )
-
     checks = [
         CheckSpec(
             filter_fn=partial(_filter_ip_switch, config=config),
@@ -92,12 +73,15 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
             ),
         ),
         CheckSpec(
-            filter_fn=_off_hours,
+            filter_fn=partial(
+                filter_by_time_conditions,
+                off_hours=(config.off_hours_start, config.off_hours_end),
+            ),
             suffix=cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX,
             description="업무 시간 외 로그인",
         ),
         CheckSpec(
-            filter_fn=_holiday,
+            filter_fn=partial(filter_by_time_conditions, days_off=True),
             suffix=cfg.LOGIN_REPORT_HOLIDAY_SUFFIX,
             description="휴일/주말 로그인",
         ),

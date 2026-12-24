@@ -302,16 +302,6 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
 
     save_merged_excel(df, save_dir, cfg.DOWNLOAD_REASON_REPORT_BASE, prev_month)
 
-    _off_hours_holiday = partial(
-        filter_by_time_conditions,
-        time_col=cfg.COL_ACCESS_TIME,
-        employee_id_col=cfg.COL_EMPLOYEE_ID,
-        check_off_hours=True,
-        check_holidays_weekends=True,
-        off_hours_start=config.off_hours_start,
-        off_hours_end=config.off_hours_end,
-    )
-
     checks = [
         CheckSpec(
             filter_fn=_check_download_sayu,
@@ -329,7 +319,11 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
             description=f"1시간 내 {config.frequency_threshold}건 이상 다운로드",
         ),
         CheckSpec(
-            filter_fn=_off_hours_holiday,
+            filter_fn=partial(
+                filter_by_time_conditions,
+                off_hours=(config.off_hours_start, config.off_hours_end),
+                days_off=True,
+            ),
             suffix=cfg.DOWNLOAD_REASON_OFF_HOURS_SUFFIX,
             description="업무 시간 외/휴일 다운로드",
         ),

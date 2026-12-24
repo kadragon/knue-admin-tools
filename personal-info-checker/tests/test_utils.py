@@ -272,9 +272,7 @@ class TestZipFilesByPrefix:
 
 class TestFilterByTimeConditions:
     def test_filter_by_time_conditions_off_hours(self, sample_login_df):
-        result = utils.filter_by_time_conditions(
-            sample_login_df, "접속일시", "교직원ID", True, False, 23, 7
-        )
+        result = utils.filter_by_time_conditions(sample_login_df, off_hours=(23, 7))
         # Sample data has times in business hours, result should be empty or filtered
         assert isinstance(result, pd.DataFrame)
 
@@ -283,17 +281,13 @@ class TestFilterByTimeConditions:
         mock_holidays = mocker.patch("src.utils.holidays.KR")
         mock_holidays.return_value = []
 
-        result = utils.filter_by_time_conditions(
-            sample_login_df, "접속일시", "교직원ID", False, True, 23, 7
-        )
+        result = utils.filter_by_time_conditions(sample_login_df, days_off=True)
         assert isinstance(result, pd.DataFrame)
 
     def test_filter_by_time_conditions_none_df(self):
         """Test filter_by_time_conditions with None DataFrame (line 280)."""
         with pytest.raises(ValueError) as exc_info:
-            utils.filter_by_time_conditions(
-                None, "접속일시", "교직원ID", True, False, 23, 7
-            )
+            utils.filter_by_time_conditions(None, off_hours=(23, 7))
         assert "Input DataFrame cannot be None" in str(exc_info.value)
 
 
