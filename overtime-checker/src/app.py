@@ -111,6 +111,13 @@ def show_config_summary(inputs: Dict[str, str]) -> None:
     console.print()
 
 
+def error_text(error: Exception) -> str:
+    """Describe an error without the file path that an OSError text contains."""
+    if isinstance(error, OSError) and error.strerror:
+        return error.strerror
+    return str(error)
+
+
 def run_processing(inputs: Dict[str, str]) -> None:
     """메인 처리 로직 실행"""
     console.print(Panel.fit(
@@ -140,7 +147,7 @@ def run_processing(inputs: Dict[str, str]) -> None:
         console.print()
         console.print(Panel.fit(
             f"[bold red]❌ 오류 발생[/bold red]\n\n"
-            f"[yellow]{str(e)}[/yellow]",
+            f"[yellow]{error_text(e)}[/yellow]",
             border_style="red",
             title="오류"
         ))
@@ -189,7 +196,7 @@ def main() -> None:
         console.print("\n\n[yellow]사용자에 의해 중단되었습니다.[/yellow]")
         sys.exit(130)
     except Exception as e:
-        console.print(f"\n[bold red]예상치 못한 오류가 발생했습니다:[/bold red] {e}")
+        console.print(f"\n[bold red]예상치 못한 오류가 발생했습니다:[/bold red] {error_text(e)}")
         sys.exit(1)
 
 

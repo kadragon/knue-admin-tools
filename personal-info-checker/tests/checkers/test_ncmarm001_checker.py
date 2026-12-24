@@ -38,22 +38,10 @@ class TestFilterUnauthorizedGrants:
         result = nc._filter_unauthorized_grants(df, {"10001234"})
         assert list(result[cfg.COL_REGISTRANT_ID]) == ["10005678", "10009999"]
 
-    def test_treats_ids_as_strings(self):
-        df = pd.DataFrame({cfg.COL_REGISTRANT_ID: [10001234, 10005678]})
-        result = nc._filter_unauthorized_grants(df, {"10001234"})
-        assert len(result) == 1
-        assert str(result[cfg.COL_REGISTRANT_ID].iloc[0]) == "10005678"
-
     def test_empty_allowlist_returns_all_rows(self):
         df = pd.DataFrame({cfg.COL_REGISTRANT_ID: ["10001234", "10005678"]})
         result = nc._filter_unauthorized_grants(df, set())
         assert len(result) == 2
-
-    def test_normalizes_float_ids_from_excel(self):
-        # Excel reads numeric cols with blanks as float; strip trailing .0.
-        df = pd.DataFrame({cfg.COL_REGISTRANT_ID: [10001234.0, 10005678.0]})
-        result = nc._filter_unauthorized_grants(df, {"10001234"})
-        assert len(result) == 1
 
 
 class TestRunCheck:
@@ -75,3 +63,26 @@ class TestRunCheck:
         assert result.outcomes == {(cfg.NCMARM001_REPORT_BASE, suffix): True}
         finding = cfg.finding_filename(cfg.NCMARM001_REPORT_BASE, suffix, "202603")
         assert finding in os.listdir(temp_dir)
+
+    def test_authorized_float_ids_are_excluded(
+        self, temp_dir, write_source, monkeypatch
+    ):
+        # Excel reads numeric cols with blanks as float.
+        monkeypatch.setenv("NCMARM001_AUTHORIZED_IDS", "10001234")
+        df = pd.DataFrame(
+            {cfg.COL_REGISTRANT_ID: [10001234, 10005678, None], "권한명": ["A"] * 3}
+        )
+        download_dir = write_source(cfg.NCMARM001_FILE_PREFIX, df)
+        save_dir = os.path.join(temp_dir, "out")
+
+        nc.run_check(download_dir, save_dir, "202603")
+
+        finding = cfg.finding_filename(
+            cfg.NCMARM001_REPORT_BASE,
+            cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX,
+            "202603",
+        )
+        rows = pd.read_excel(
+            os.path.join(save_dir, finding), engine="openpyxl", dtype=str
+        )
+        assert rows[cfg.COL_REGISTRANT_ID].fillna("").tolist() == ["10005678", ""]

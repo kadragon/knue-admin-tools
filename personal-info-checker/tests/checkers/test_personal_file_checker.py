@@ -202,3 +202,92 @@ class TestRunCheck:
             (base, cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX): True,
             (base, cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX): False,
         }
+
+    def _bulk_views(self, *names):
+        return pd.DataFrame(
+            [
+                {
+                    cfg.COL_EMPLOYEE_ID: f"E{number}",
+                    cfg.COL_EMPLOYEE_NAME: name,
+                    cfg.COL_PROGRAM_NAME: "기타",
+                    cfg.COL_DETAIL_CONTENT: "",
+                    cfg.COL_JOB_PERFORMANCE: "조회",
+                    cfg.COL_ACCESS_TIME: pd.Timestamp(2023, 9, 1, 10),
+                }
+                for number, name in enumerate(names, start=1)
+                for _ in range(2)
+            ]
+        )
+
+    def test_failed_bulk_write_leaves_no_workbook(self, temp_dir, mocker):
+        # openpyxl rejects control characters in a cell, here on the second sheet.
+        df = self._bulk_views("가", "나")
+        df.loc[df.index[-1], cfg.COL_DETAIL_CONTENT] = "\x01"
+        mocker.patch("src.checkers.personal_file_checker.load_source", return_value=df)
+        mocker.patch("src.checkers.personal_file_checker.save_merged_excel")
+        mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
+
+        result = pfc.run_check("download_dir", temp_dir, "202309")
+
+        views = cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX
+        assert (cfg.PERSONAL_INFO_REPORT_BASE, views) not in result.outcomes
+        assert len(result.not_run) == 1
+        assert os.listdir(temp_dir) == []
+
+    def test_forbidden_sheet_characters_are_replaced(self, temp_dir, mocker):
+        mocker.patch(
+            "src.checkers.personal_file_checker.load_source",
+            return_value=self._bulk_views("가", "나/[다]:*?\\'"),
+        )
+        mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
+
+        result = pfc.run_check("download_dir", temp_dir, "202309")
+
+        assert result.not_run == []
+        path = os.path.join(
+            temp_dir,
+            cfg.finding_filename(
+                cfg.PERSONAL_INFO_REPORT_BASE,
+                cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+                "202309",
+            ),
+        )
+        wb = openpyxl.load_workbook(path)
+        assert wb.sheetnames == ["E1_가", "E2_나__다______"]
+        assert [ws.max_row for ws in wb.worksheets] == [3, 3]
+        assert {ws["A1"].font.name for ws in wb.worksheets} == {"Pretendard"}
+        wb.close()
+
+    def test_self_access_with_float_ids(self, temp_dir, write_source):
+        """A blank ID makes pandas read the whole ID column as float."""
+        df = pd.DataFrame(
+            {
+                "교번": [1001, 1002, 1002, None],
+                cfg.COL_EMPLOYEE_NAME: ["가", "나", "나", None],
+                cfg.COL_PROGRAM_NAME: ["인사마스터"] * 3 + ["기타"],
+                cfg.COL_DETAIL_CONTENT: [
+                    "sklstfNo=1001",
+                    "sklstfNo=1002",
+                    "sklstfNo=1001",
+                    "",
+                ],
+                cfg.COL_JOB_PERFORMANCE: ["조회"] * 4,
+                cfg.COL_ACCESS_TIME: [pd.Timestamp(2023, 9, 1, 10)] * 4,
+            }
+        )
+        download_dir = write_source(cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX, df)
+        save_dir = os.path.join(temp_dir, "out")
+
+        result = pfc.run_check(download_dir, save_dir, "202309")
+
+        assert result.not_run == []
+        finding = cfg.finding_filename(
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_MASTER_SUFFIX,
+            "202309",
+        )
+        rows = pd.read_excel(
+            os.path.join(save_dir, finding), engine="openpyxl", dtype=str
+        )
+        assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["1002"]
+        assert rows[cfg.COL_DETAIL_CONTENT].tolist() == ["sklstfNo=1001"]

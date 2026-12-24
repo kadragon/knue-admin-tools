@@ -206,6 +206,153 @@ class TestMergeAndPreprocessFiles:
         assert "교직원ID" in result.columns
         assert "신분번호" not in result.columns
 
+    @pytest.mark.parametrize("column", ["교번", "신분번호", "등록자신분번호"])
+    def test_merge_and_preprocess_files_id_text(self, temp_dir, column):
+        """IDs read as float, int or padded text load as the same text."""
+        # pandas drops a fully blank row, so the blank ID needs a second column.
+        pd.DataFrame({column: [1001, None], "a": 1}).to_excel(
+            f"{temp_dir}/a.xlsx", index=False
+        )
+        pd.DataFrame({column: [1001]}).to_excel(f"{temp_dir}/b.xlsx", index=False)
+        pd.DataFrame({column: ["1001 "]}).to_excel(f"{temp_dir}/c.xlsx", index=False)
+
+        result = utils._merge_and_preprocess_files(
+            ["a.xlsx", "b.xlsx", "c.xlsx"],
+            temp_dir,
+            column if column == cfg.COL_REGISTRANT_ID else cfg.COL_EMPLOYEE_ID,
+        )
+
+        ids = result.iloc[:, 0]
+        assert ids.dropna().tolist() == ["1001"] * 3
+        assert ids.isna().tolist() == [False, True, False, False]
+
+    @pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0)])
+    def test_load_source_mixed_headers(self, temp_dir, order):
+        """Files of one log may use different headers for the ID and time."""
+        headers = [("교직원ID", "접속일시"), ("교번", "접근일시"), ("신분번호", "일시")]
+        prefix = f"log_{datetime.today():%Y%m}"
+        for number, (id_col, time_col) in enumerate(headers):
+            pd.DataFrame(
+                {id_col: [1001 + number], time_col: ["2023-09-01 10:00:00"]}
+            ).to_excel(f"{temp_dir}/{prefix}_{order[number]}.xlsx", index=False)
+
+        result = utils.load_source(temp_dir, "log_", "report")
+
+        assert sorted(result.columns) == ["교직원ID", "접속일시"]
+        assert sorted(result["교직원ID"]) == ["1001", "1002", "1003"]
+        assert result["접속일시"].notna().all()
+
+    def test_load_source_unknown_id_header(self, temp_dir):
+        prefix = f"log_{datetime.today():%Y%m}"
+        pd.DataFrame({"교번": [1001]}).to_excel(
+            f"{temp_dir}/{prefix}_1.xlsx", index=False
+        )
+        pd.DataFrame({"사번": [1002]}).to_excel(
+            f"{temp_dir}/{prefix}_2.xlsx", index=False
+        )
+
+        with pytest.raises(utils.SourceError, match="ID 컬럼.*교번.*신분번호"):
+            utils.load_source(temp_dir, "log_", "report")
+
+    @pytest.mark.parametrize(
+        "id_column, header, other",
+        [
+            (cfg.COL_EMPLOYEE_ID, "교번", "등록자신분번호"),
+            (cfg.COL_REGISTRANT_ID, "등록자신분번호", "교번"),
+        ],
+    )
+    def test_load_source_requires_the_id_of_the_log(
+        self, temp_dir, id_column, header, other
+    ):
+        prefix = f"log_{datetime.today():%Y%m}"
+        for number, column in enumerate((header, other)):
+            pd.DataFrame({column: [1001]}).to_excel(
+                f"{temp_dir}/{prefix}_{number}.xlsx", index=False
+            )
+
+        with pytest.raises(utils.SourceError, match=f"ID 컬럼.*{id_column}"):
+            utils.load_source(temp_dir, "log_", "report", id_column)
+
+    def test_cached_source_still_requires_the_id(self, temp_dir):
+        pd.DataFrame({"교번": [1001]}).to_excel(
+            f"{temp_dir}/log_{datetime.today():%Y%m}.xlsx", index=False
+        )
+        utils.load_source(temp_dir, "log_", "report")
+
+        with pytest.raises(utils.SourceError, match="ID 컬럼"):
+            utils.load_source(temp_dir, "log_", "report", cfg.COL_REGISTRANT_ID)
+
+    def test_load_source_ignores_other_id_columns(self, temp_dir):
+        prefix = f"log_{datetime.today():%Y%m}"
+        pd.DataFrame({"등록자신분번호": [1], "교번": [2]}).to_excel(
+            f"{temp_dir}/{prefix}_1.xlsx", index=False
+        )
+        pd.DataFrame({"등록자신분번호": [3]}).to_excel(
+            f"{temp_dir}/{prefix}_2.xlsx", index=False
+        )
+
+        result = utils.load_source(temp_dir, "log_", "report", cfg.COL_REGISTRANT_ID)
+
+        assert sorted(result[cfg.COL_REGISTRANT_ID]) == ["1", "3"]
+
+    def test_space_only_ids_are_missing(self, temp_dir, mocker, capsys):
+        # xlrd keeps the spaces of a .xls cell.
+        mocker.patch(
+            "pandas.read_excel",
+            return_value=pd.DataFrame({"교번": ["1001", " ", "  "]}),
+        )
+
+        result = utils._merge_and_preprocess_files(["a.xls"], temp_dir)
+
+        assert result["교직원ID"].isna().tolist() == [False, True, True]
+        assert "빈 행 2건" in capsys.readouterr().out
+
+    def test_parse_errors_omit_file_content(self, temp_dir, capsys):
+        # xlrd quotes the first bytes of a file that is not a workbook.
+        with open(f"{temp_dir}/a.xls", "w") as f:
+            f.write("John Doe, 1001")
+        pd.DataFrame({"교번": [1], "일시": ["John Doe"]}).to_excel(
+            f"{temp_dir}/b.xlsx", index=False
+        )
+
+        messages = ""
+        for name in ("a.xls", "b.xlsx"):
+            with pytest.raises(ValueError, match="읽지 못했습니다") as error:
+                utils._merge_and_preprocess_files([name], temp_dir)
+            messages += str(error.value)
+
+        assert "John" not in messages + capsys.readouterr().out
+
+    @pytest.mark.parametrize("failure", ["unreadable", "corrupt"])
+    def test_read_error_omits_file_name(self, temp_dir, mocker, capsys, failure):
+        name = "log_가나다.xlsx"
+        path = os.path.join(temp_dir, name)
+        with open(path, "w") as f:
+            f.write("corrupt data")
+        if failure == "unreadable":
+            mocker.patch(
+                "pandas.read_excel",
+                side_effect=PermissionError(13, "Permission denied", path),
+            )
+
+        with pytest.raises(ValueError, match="입력 파일을 읽지 못했습니다") as error:
+            utils._merge_and_preprocess_files([name], temp_dir)
+
+        assert "가나다" not in str(error.value) + capsys.readouterr().out
+
+    def test_colliding_sheet_names_stay_separate(self, temp_dir):
+        path = os.path.join(temp_dir, "test.xlsx")
+        long = "x" * 40
+        names = ["A/B", "A:B", "a_b", long, long]
+        sheets = [(name, pd.DataFrame({"n": [i]})) for i, name in enumerate(names)]
+
+        utils.save_excel_with_autofit(sheets, path)
+
+        wb = openpyxl.load_workbook(path)
+        assert wb.sheetnames == ["A_B", "A_B_2", "a_b_3", "x" * 31, "x" * 29 + "_2"]
+        assert [ws["A2"].value for ws in wb.worksheets] == [0, 1, 2, 3, 4]
+        wb.close()
+
 
 class TestLoadAndSaveSource:
     def test_reads_only_files_of_the_current_month(

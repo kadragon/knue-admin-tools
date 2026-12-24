@@ -78,8 +78,17 @@ def convert_xls_to_xlsx(xls_file: str) -> str:
 
     Returns:
         str: Path to the created .xlsx file.
+
+    Raises:
+        ValueError: If the file is not a readable workbook.
     """
-    df = pd.read_excel(xls_file, engine='xlrd')
+    try:
+        df = pd.read_excel(xls_file, engine='xlrd')
+    except OSError:
+        raise
+    except Exception as e:
+        # The parser's text may quote the first bytes of the file.
+        raise ValueError(f"엑셀 파일을 읽지 못했습니다 ({type(e).__name__}).") from e
     xlsx_file = xls_file.replace(".xls", ".xlsx")
 
     df.to_excel(xlsx_file, index=False, engine='openpyxl')

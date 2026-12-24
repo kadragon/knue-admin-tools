@@ -6,6 +6,7 @@ and preparing specific Excel files to process.
 """
 
 import os
+import re
 import tempfile
 import unicodedata
 import zipfile
@@ -16,7 +17,6 @@ from functools import partial
 
 import holidays
 import numpy as np
-import openpyxl
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -44,6 +44,8 @@ _HEADER_ROW_HEIGHT = 30
 _DATA_ROW_HEIGHT = 27
 _LEFT_ALIGN_WIDTH_THRESHOLD = 20
 _MAX_COLUMN_WIDTH = 55  # ~400px
+# Excel allows an apostrophe inside a sheet name but not at either end.
+_FORBIDDEN_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]|^'|'$")
 
 
 def _display_width(text: str) -> int:
@@ -151,45 +153,50 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
             index += 1
 
 
-def save_excel_with_autofit(df: pd.DataFrame, path: str) -> None:
+def _unique_sheet_name(name: str, used: set[str]) -> str:
+    """Return a valid sheet name not in ``used`` (case-folded) and add it there."""
+    base = _FORBIDDEN_SHEET_CHARS.sub("_", name[: cfg.SHEET_NAME_MAX_CHARS])
+    result = base
+    number = 2
+    while result.casefold() in used:
+        suffix = f"_{number}"
+        result = base[: cfg.SHEET_NAME_MAX_CHARS - len(suffix)] + suffix
+        number += 1
+    used.add(result.casefold())
+    return result
+
+
+def save_excel_with_autofit(
+    data: pd.DataFrame | list[tuple[str, pd.DataFrame]], path: str
+) -> None:
     """
-    Saves a Pandas DataFrame to an Excel file with KORUS-style formatting.
+    Saves one or more DataFrames to an Excel file with KORUS-style formatting.
 
     Applies Pretendard font, light grey header band, subtle borders,
-    auto-fit column widths, and appropriate row heights.
+    auto-fit column widths, and appropriate row heights. The file appears at
+    ``path`` only when every sheet was written.
 
     Parameters:
-        df (pd.DataFrame): The DataFrame to save.
+        data: The DataFrame to save, or pairs of sheet name and DataFrame. Each pair
+        gets its own sheet: characters that Excel forbids become "_", and a name
+        already taken gets a number.
         path (str): The full path (including filename) where the Excel file
         will be saved.
     """
+    sheets = [("Sheet1", data)] if isinstance(data, pd.DataFrame) else data
+    used: set[str] = set()
     with tempfile.TemporaryDirectory(dir=os.path.dirname(path) or ".") as tmp:
         staged = os.path.join(tmp, "report.xlsx")
         # ExcelWriter.__exit__ saves even when to_excel fails before creating a sheet.
         with open(staged, "wb") as output:
             writer = pd.ExcelWriter(output, engine="openpyxl")
-            df.to_excel(writer, index=False)
-            ws = writer.book.active
-            if ws is None:
-                raise ValueError(
-                    "활성 워크시트를 찾을 수 없어 서식을 적용할 수 없습니다."
-                )
-            _apply_korus_style(ws)
+            for name, df in sheets:
+                sheet_name = _unique_sheet_name(name, used)
+                df.to_excel(writer, sheet_name=sheet_name, index=False)
+            for ws in writer.book.worksheets:
+                _apply_korus_style(ws)
             writer.close()
         os.replace(staged, path)
-
-
-def style_excel_file(path: str) -> None:
-    """Apply KORUS-style formatting to all sheets in an existing Excel file.
-
-    Parameters:
-        path (str): The full path to the Excel file to style.
-    """
-    wb = openpyxl.load_workbook(path)
-    for ws in wb.worksheets:
-        _apply_korus_style(ws)
-    wb.save(path)
-    wb.close()
 
 
 class SourceError(Exception):
@@ -219,8 +226,32 @@ def _find_excel_files(download_dir: str, file_prefix: str) -> list[str]:
     return matched_files
 
 
+def _standardize_headers(df: pd.DataFrame, id_column: str) -> pd.DataFrame:
+    """Rename the known header variants of one file to the standard columns.
+
+    Raises:
+        ValueError: If the file has rows but no ``id_column``.
+    """
+    for standard, aliases in cfg.COLUMN_ALIASES.items():
+        found = [alias for alias in aliases if alias in df.columns]
+        if standard in df.columns or not found:
+            continue
+        if len(found) > 1:
+            print_info(
+                f"경고: 입력 파일에 '{found[0]}'과 '{found[1]}' 컬럼이 모두 "
+                f"존재합니다. '{found[0]}'을 '{standard}'로 우선 사용합니다."
+            )
+        df = df.rename(columns={found[0]: standard})
+
+    # Merging would leave this file's rows without the ID that the checks use.
+    if not df.empty and id_column not in df.columns:
+        known = ", ".join((id_column, *cfg.COLUMN_ALIASES.get(id_column, ())))
+        raise ValueError(f"ID 컬럼({known})이 없는 입력 파일이 있습니다.")
+    return df
+
+
 def _merge_and_preprocess_files(
-    excel_files: list[str], download_dir: str
+    excel_files: list[str], download_dir: str, id_column: str = cfg.COL_EMPLOYEE_ID
 ) -> pd.DataFrame:
     """Reads the list of Excel files, merges them into a single DataFrame,
     and preprocesses it."""
@@ -236,20 +267,14 @@ def _merge_and_preprocess_files(
                 df = pd.read_excel(file_path, engine="xlrd")
             all_dfs.append(df)
         except Exception as e:
-            print_error(f"'{file_name}' 파일 처리 중 오류 발생: {e}")
-            raise ValueError(f"입력 파일을 읽지 못했습니다: {e}") from e
+            # The error text may contain the path or the first bytes of the file.
+            reason = isinstance(e, OSError) and e.strerror or type(e).__name__
+            print_error(f"입력 파일 처리 중 오류 발생: {reason}")
+            raise ValueError(f"입력 파일을 읽지 못했습니다: {reason}") from e
 
-    merged_df = pd.concat(all_dfs, ignore_index=True)
-
-    # Standardize access time columns ("접근일시", "일시") to the standard name
-    if cfg.COL_ALT_ACCESS_TIME_1 in merged_df.columns:
-        merged_df = merged_df.rename(
-            columns={cfg.COL_ALT_ACCESS_TIME_1: cfg.COL_ACCESS_TIME}
-        )
-    elif cfg.COL_ALT_ACCESS_TIME_2 in merged_df.columns:
-        merged_df = merged_df.rename(
-            columns={cfg.COL_ALT_ACCESS_TIME_2: cfg.COL_ACCESS_TIME}
-        )
+    merged_df = pd.concat(
+        [_standardize_headers(df, id_column) for df in all_dfs], ignore_index=True
+    )
 
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
     if cfg.COL_ACCESS_TIME in merged_df.columns:
@@ -259,45 +284,59 @@ def _merge_and_preprocess_files(
             )
         except Exception as e:
             raise ValueError(
-                f"'{cfg.COL_ACCESS_TIME}' 값을 날짜로 읽지 못했습니다: {e}"
+                f"'{cfg.COL_ACCESS_TIME}' 값을 날짜로 읽지 못했습니다."
             ) from e
 
-    # "교번" 또는 "신분번호" 컬럼을 "교직원ID"로 표준화
-    has_gyobeon = "교번" in merged_df.columns
-    has_sinbun = "신분번호" in merged_df.columns
+    # A blank cell makes pandas read a numeric ID column as float ("1001.0").
+    for col in (cfg.COL_EMPLOYEE_ID, cfg.COL_REGISTRANT_ID):
+        if col in merged_df.columns:
+            merged_df[col] = (
+                merged_df[col]
+                .astype("str")
+                .str.strip()
+                .str.replace(r"\.0$", "", regex=True)
+                .replace("", None)
+            )
 
-    if has_gyobeon and has_sinbun:
-        print_info(
-            "경고: 입력 파일에 '교번'과 '신분번호' 컬럼이 모두 존재합니다. "
-            "'교번'을 '교직원ID'로 우선 사용합니다."
-        )
-    if has_gyobeon:
-        merged_df = merged_df.rename(columns={"교번": cfg.COL_EMPLOYEE_ID})
-    elif has_sinbun:
-        merged_df = merged_df.rename(columns={"신분번호": cfg.COL_EMPLOYEE_ID})
+    if id_column == cfg.COL_EMPLOYEE_ID and id_column in merged_df.columns:
+        blank_ids = int(merged_df[cfg.COL_EMPLOYEE_ID].isna().sum())
+        if blank_ids:
+            print_info(
+                f"경고: '{cfg.COL_EMPLOYEE_ID}'가 빈 행 {blank_ids}건은 "
+                "직원별 건수 검사에 포함되지 않습니다."
+            )
 
     return merged_df
 
 
-_SOURCE_CACHE: dict[tuple[str, str], pd.DataFrame] = {}
+_SOURCE_CACHE: dict[tuple[str, str, str], pd.DataFrame] = {}
 
 
-def load_source(download_dir: str, file_prefix: str, report_base: str) -> pd.DataFrame:
+def load_source(
+    download_dir: str,
+    file_prefix: str,
+    report_base: str,
+    id_column: str = cfg.COL_EMPLOYEE_ID,
+) -> pd.DataFrame:
     """Load this month's downloads of one log as a single standardized frame.
 
     KORUS exports carry the month they were downloaded, so the current YYYYMM is
     appended to ``file_prefix``. Each source is read once per inspection; callers
-    get their own copy.
+    get their own copy. Employee and registrant IDs are text without a float
+    suffix; blank IDs stay missing. Every file with rows must have ``id_column``,
+    the ID that the checks of this log use.
 
     Raises:
         SourceError: If the files are missing, unreadable, or cannot be parsed.
     """
     month_prefix = f"{file_prefix}{datetime.today().strftime('%Y%m')}"
-    key = (download_dir, month_prefix)
+    key = (download_dir, month_prefix, id_column)
     if key not in _SOURCE_CACHE:
         try:
             excel_files = _find_excel_files(download_dir, month_prefix)
-            _SOURCE_CACHE[key] = _merge_and_preprocess_files(excel_files, download_dir)
+            _SOURCE_CACHE[key] = _merge_and_preprocess_files(
+                excel_files, download_dir, id_column
+            )
         except Exception as e:
             raise SourceError(report_base, str(e)) from e
     return _SOURCE_CACHE[key].copy()
@@ -371,10 +410,12 @@ def filter_by_time_conditions(
 
     Returns:
         The rows matching either condition, sorted by employee ID and access time.
+        Rows without an access time match neither.
     """
     if df is None:
         raise ValueError("Input DataFrame cannot be None.")
 
+    df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
     times = df[cfg.COL_ACCESS_TIME].dt
     mask = pd.Series(False, index=df.index)
 

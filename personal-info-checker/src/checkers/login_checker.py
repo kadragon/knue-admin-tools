@@ -197,11 +197,7 @@ def _estimate_ip_switch_reason(
             for ip in ips:
                 parts = str(ip).split(".")
                 if len(parts) != 4:
-                    logger.warning(
-                        "Skipping malformed IP '%s' for employee '%s'",
-                        ip,
-                        _emp_id,
-                    )
+                    logger.warning("Skipping malformed IP '***' for employee '***'")
                     continue
                 octets.append(parts)
 

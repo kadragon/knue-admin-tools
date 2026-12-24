@@ -32,19 +32,18 @@ def process_overtime_approval(overtime_xlsx: str) -> Dict[str, int]:
         book.save(review_file)
     console.print("[green]✓[/green] 초과근무 조교 / 사전보고 등 검토 완료")
 
-    counts = _count_by_name(sheet, review_file)
+    counts = _count_by_name(sheet)
     console.print("[green]✓[/green] 초과근무 월집계 파일 생성 완료")
     return counts
 
 
-def _count_by_name(sheet, filename: str) -> Dict[str, int]:
+def _count_by_name(sheet) -> Dict[str, int]:
     counts: Dict[str, int] = {}
-    for row in sheet.iter_rows(min_row=2, values_only=True):
+    for number, row in enumerate(sheet.iter_rows(min_row=2, values_only=True), start=2):
         value = row[7]
         if not isinstance(value, datetime.datetime):
             logging.warning(
-                f"[overtimeCnt] 잘못된 날짜 데이터: {value} (타입: {type(value)}) "
-                f"엑셀 파일: {filename}"
+                f"[overtimeCnt] 매식비 파일 행 {number}: 잘못된 날짜 데이터 (타입: {type(value)})"
             )
 
         value = row[5]
@@ -52,8 +51,7 @@ def _count_by_name(sheet, filename: str) -> Dict[str, int]:
             counts[value] = counts.get(value, 0) + 1
         else:
             logging.warning(
-                f"[overtimeCnt] 잘못된 이름 데이터: {value} (타입: {type(value)}) "
-                f"엑셀 파일: {filename}"
+                f"[overtimeCnt] 매식비 파일 행 {number}: 잘못된 이름 데이터 (타입: {type(value)})"
             )
 
     return counts
@@ -70,6 +68,9 @@ def officialDataMaker(
         filename (str): Path to the overtime monthly aggregate Excel file.
         overtimeNameCnt (Dict[str, int]): Dictionary mapping names to overtime counts.
         official_data_names (List[str]): Names to include in the summary.
+
+    Raises:
+        ValueError: If a required header is missing.
     """
     wb = openpyxl.load_workbook(filename)
     ws = wb[wb.sheetnames[0]]
@@ -83,15 +84,13 @@ def officialDataMaker(
         if header_value in ['성명', '초과근무인정시간', '출근근무일수']:
             header_map[header_value] = col_idx
 
-    if '성명' not in header_map:
-        logging.warning("'성명' 헤더를 찾을 수 없습니다.")
-        return
-    if '초과근무인정시간' not in header_map:
-        logging.warning("'초과근무인정시간' 헤더를 찾을 수 없습니다.")
-        return
-    if '출근근무일수' not in header_map:
-        logging.warning("'출근근무일수' 헤더를 찾을 수 없습니다.")
-        return
+    missing = [
+        f"'{header}'"
+        for header in ('성명', '초과근무인정시간', '출근근무일수')
+        if header not in header_map
+    ]
+    if missing:
+        raise ValueError(f"초과근무월집계 파일에서 {', '.join(missing)} 헤더를 찾을 수 없습니다.")
 
     name_col = header_map['성명']
     overtime_col = header_map['초과근무인정시간']
@@ -118,7 +117,7 @@ def officialDataMaker(
                 if overtime_str:
                     overtime_hours = int(overtime_str)
             except ValueError:
-                logging.warning(f"Could not parse overtime value '{overtime_value}' for name '{name}'.")
+                logging.warning(f"초과근무월집계 파일 행 {i}: 초과근무인정시간을 읽을 수 없습니다.")
 
         # 출근근무일수 파싱
         attendance_days = 0
@@ -126,7 +125,7 @@ def officialDataMaker(
             try:
                 attendance_days = int(attendance_value)
             except (ValueError, TypeError):
-                logging.warning(f"Could not parse attendance days value '{attendance_value}' for name '{name}'.")
+                logging.warning(f"초과근무월집계 파일 행 {i}: 출근근무일수를 읽을 수 없습니다.")
         
         data[name] = [overtime_hours, attendance_days]
 
