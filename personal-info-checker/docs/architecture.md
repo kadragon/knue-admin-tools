@@ -22,15 +22,19 @@ INPUT (xls*/xlsx files in DOWNLOAD_DIR)
 | `src/display.py` | Rich console output — tables, progress, summary panel |
 | `src/checkers/download_reason_checker.py` | Detects missing, invalid, or gibberish download reasons |
 | `src/checkers/login_checker.py` | Detects suspicious IP switches and after-hours logins |
-| `src/checkers/personal_file_checker.py` | Detects bulk access to personnel master records |
+| `src/checkers/personal_file_checker.py` | Detects access to other employees' personnel master records and bulk views or saves |
+| `src/checkers/ncmarm001_checker.py` | Detects permission grants by registrants outside the allowlist |
 
 ## Checker Interface Contract
 
 Every file in `src/checkers/` must expose:
 
 ```python
-def run_check(download_dir: str, save_dir: str, reference_date: date) -> CheckerResult:
-    """Run this checker and write output file if findings exist.
+def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
+    """Run this checker and write one workbook per finding.
+
+    Args:
+        prev_month: Inspected month as YYYYMM, used in the output filenames.
 
     Returns:
         Record count, the outcome of each completed check, and the checks
@@ -42,10 +46,18 @@ The orchestrator (`src/main.py`) discovers checkers by importing `src/checkers/`
 
 ## Data Contract
 
-- **Input file glob:** `개인정보접속기록_*.xls*` (both `.xls` and `.xlsx` accepted)
-- **Required columns (Korean):** `사용자ID`, `접속일시`, `작업구분`, `IP주소`, `다운로드사유`
-- **Output file naming:** `{checker_name}_{YYYYMMDD}.xlsx` (date = reference_date)
-- **Output encoding:** UTF-8-BOM for Excel compatibility (written via `src/utils.py`)
+- **Input files:** `{prefix}{YYYYMM}*.xls` or `.xlsx`, where `YYYYMM` is the current month, the month of the download. Prefixes and column names are constants in `src/config.py`.
+
+  | Checker | Prefix | Columns used |
+  |---------|--------|--------------|
+  | `login_checker` | `사용자접속내역_Login내역_` | `교직원ID`, `접속일시`, `IP` |
+  | `personal_file_checker` | `개인정보 접속기록 조회_` | `교직원ID`, `접속일시`, `성명`, `프로그램명`, `상세내용`, `수행업무` |
+  | `download_reason_checker` | `개인정보 다운로드 사유 조회_` | `교직원ID`, `접속일시`, `다운로드사유`, `다운로드데이터수(건)` |
+  | `ncmarm001_checker` | `NCMARM001_` | `등록자신분번호` |
+
+  `load_source()` renames the header variants in `COLUMN_ALIASES` to `교직원ID` and `접속일시`. `download_reason_checker` also reads the `개인정보 접속기록 조회_` files, when present, to summarize recent access.
+- **Output file naming:** `YYYYMM` is the previous month. The merged source is `{report base}_{YYYYMM}.xlsx`. `config.finding_filename` names findings `{report base}({suffix})_{YYYYMM}.xlsx`, or `{report base}_{YYYYMM}({suffix}).xlsx` for attachment 3.
+- **Output format:** `.xlsx`, written by `save_excel_with_autofit()` in `src/utils.py`
 - **Env vars:** `DOWNLOAD_DIR` (input), `SAVE_DIR` (output) — validated at startup
 
 ## Dependency Directions

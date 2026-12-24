@@ -12,13 +12,13 @@
 Google-style English for all public functions and classes:
 
 ```python
-def run_check(download_dir: str, save_dir: str, reference_date: date) -> CheckerResult:
-    """Run this checker and write output file if findings exist.
+def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
+    """Run this checker and write one workbook per finding.
 
     Args:
         download_dir: Path to directory containing input xls* files.
         save_dir: Path to directory where output xlsx is written.
-        reference_date: Date used to name the output file.
+        prev_month: Inspected month as YYYYMM, used in the output filenames.
 
     Returns:
         Record count and the outcome of each check.
@@ -59,7 +59,7 @@ Exit codes: 0 success, 1 config, 2 filesystem, 3 data, 4 runtime, 5 unexpected.
 
 ## PIPA / Security Conventions
 
-- **Never log PII.** The columns `사용자ID`, `IP주소`, `다운로드사유` are personal information. Do not include raw values in log messages. Mask with `***` if a value must appear.
+- **Never log PII.** The columns `교직원ID`, `IP`, `다운로드사유` are personal information. Do not include raw values in log messages. Mask with `***` if a value must appear.
 - **Path traversal.** Validate that `DOWNLOAD_DIR` and `SAVE_DIR` are absolute paths and do not contain `..` before use. `src/utils.py` handles this.
 - **No unsafe deserialization.** Never load user-supplied data with Python's native binary object serialization formats. Use pandas / openpyxl for Excel files only.
 - **No weak hashes.** Do not use MD5 or SHA-1 for any integrity or comparison purpose; prefer SHA-256 if hashing is needed.
