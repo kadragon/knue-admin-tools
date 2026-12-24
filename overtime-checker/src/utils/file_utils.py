@@ -21,9 +21,10 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
     Finds and copies a target Excel file (overtime approval or monthly aggregate)
     from the download directory to the working directory for the previous month.
 
-    It identifies files based on predefined prefixes and the current month.
-    If a file for the current month is found, it's copied to a directory
-    named after the previous month, with a standardized target filename.
+    It identifies .xls files based on predefined prefixes and the current month.
+    The most recently modified one is copied to a directory named after the
+    previous month, with a standardized target filename. The copy of an earlier
+    run is replaced.
 
     Args:
         file_type (str): The type of file to find. Expected values are
@@ -51,16 +52,17 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
     work_dir = os.path.join(work_dir, prev_month)
     os.makedirs(work_dir, exist_ok=True)
 
-    for filename in os.listdir(download_dir):
-        if filename.startswith(file_start + now_month):
-            base_path = os.path.join(download_dir, filename)
-            save_path = os.path.join(
-                work_dir, f"{target_filename}{prev_month}).xls")
-
-            if not os.path.isfile(save_path):
-                shutil.copy(base_path, save_path)
-
-            return save_path
+    downloads = [
+        os.path.join(download_dir, filename)
+        for filename in os.listdir(download_dir)
+        if filename.startswith(file_start + now_month)
+        and filename.lower().endswith(".xls")
+    ]
+    if downloads:
+        save_path = os.path.join(work_dir, f"{target_filename}{prev_month}).xls")
+        # copyfile leaves out the mode: a read-only copy would block the next run.
+        shutil.copyfile(max(downloads, key=os.path.getmtime), save_path)
+        return save_path
 
     # The original code returns an Exception object, which is unconventional.
     # Typically, one would raise FileNotFoundError or return None.
