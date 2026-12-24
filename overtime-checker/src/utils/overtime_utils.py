@@ -70,6 +70,9 @@ def officialDataMaker(
         filename (str): Path to the overtime monthly aggregate Excel file.
         overtimeNameCnt (Dict[str, int]): Dictionary mapping names to overtime counts.
         official_data_names (List[str]): Names to include in the summary.
+
+    Raises:
+        ValueError: If a required header is missing.
     """
     wb = openpyxl.load_workbook(filename)
     ws = wb[wb.sheetnames[0]]
@@ -83,15 +86,13 @@ def officialDataMaker(
         if header_value in ['성명', '초과근무인정시간', '출근근무일수']:
             header_map[header_value] = col_idx
 
-    if '성명' not in header_map:
-        logging.warning("'성명' 헤더를 찾을 수 없습니다.")
-        return
-    if '초과근무인정시간' not in header_map:
-        logging.warning("'초과근무인정시간' 헤더를 찾을 수 없습니다.")
-        return
-    if '출근근무일수' not in header_map:
-        logging.warning("'출근근무일수' 헤더를 찾을 수 없습니다.")
-        return
+    missing = [
+        f"'{header}'"
+        for header in ('성명', '초과근무인정시간', '출근근무일수')
+        if header not in header_map
+    ]
+    if missing:
+        raise ValueError(f"초과근무월집계 파일에서 {', '.join(missing)} 헤더를 찾을 수 없습니다.")
 
     name_col = header_map['성명']
     overtime_col = header_map['초과근무인정시간']
