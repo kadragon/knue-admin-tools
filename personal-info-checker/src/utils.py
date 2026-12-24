@@ -15,6 +15,7 @@ from datetime import datetime
 from functools import partial
 
 import holidays
+import numpy as np
 import openpyxl
 import pandas as pd
 from dateutil.relativedelta import relativedelta
@@ -357,53 +358,91 @@ def zip_files_by_prefix(target_dir: str, prefix_list: list[str]) -> None:
 
 def filter_by_time_conditions(
     df: pd.DataFrame,
-    time_col: str,
-    employee_id_col: str,
-    check_off_hours: bool,
-    check_holidays_weekends: bool,
-    off_hours_start: int,
-    off_hours_end: int,
+    off_hours: tuple[int, int] | None = None,
+    days_off: bool = False,
 ) -> pd.DataFrame:
-    """
-    Filters the DataFrame based on time conditions (off-hours, holidays/weekends).
+    """Return the rows accessed outside working time.
 
-    Parameters:
-        df (pd.DataFrame): The DataFrame to filter.
-        time_col (str): The column name containing timestamp information.
-        employee_id_col (str): The column name containing employee ID.
-        check_off_hours (bool): Whether to enable off-hours checking.
-        check_holidays_weekends (bool): Whether to enable holidays and
-        weekends checking.
-        off_hours_start (int): The start time for off-hours.
-        off_hours_end (int): The end time for off-hours.
+    Args:
+        df: Rows with an employee ID and an access time.
+        off_hours: ``(start, end)`` hours of the night range, crossing midnight:
+            ``start`` onwards or before ``end``. None skips the hour condition.
+        days_off: Whether weekends and Korean public holidays also match.
 
     Returns:
-        pd.DataFrame: The filtered DataFrame meeting the specified time conditions.
+        The rows matching either condition, sorted by employee ID and access time.
     """
     if df is None:
         raise ValueError("Input DataFrame cannot be None.")
 
-    df_copy = df.copy()
+    times = df[cfg.COL_ACCESS_TIME].dt
+    mask = pd.Series(False, index=df.index)
 
-    final_mask = pd.Series(False, index=df.index)
+    if off_hours is not None:
+        start, end = off_hours
+        mask |= (times.hour < end) | (times.hour >= start)
 
-    if check_off_hours:
-        hour = df_copy[time_col].dt.hour
-        is_off_hour = (hour < off_hours_end) | (hour >= off_hours_start)
-        final_mask |= is_off_hour
+    if days_off:
+        kr_holidays = holidays.KR(years=times.year.unique())  # type: ignore [attr-defined]
+        mask |= times.day_of_week >= 5  # Monday is 0, Sunday is 6
+        mask |= times.date.isin(kr_holidays)
 
-    if check_holidays_weekends:
-        years = df_copy[time_col].dt.year.unique()
-        kr_holidays = holidays.KR(years=years)  # type: ignore [attr-defined]
-        weekday = df_copy[time_col].dt.day_of_week
-        date_only = df_copy[time_col].dt.date
+    return df[mask].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
 
-        is_weekend = weekday >= 5  # Monday is 0, Sunday is 6
-        is_holiday = date_only.isin(kr_holidays)
-        final_mask |= is_weekend
-        final_mask |= is_holiday
 
-    return df_copy[final_mask].sort_values([employee_id_col, time_col])
+def rows_in_bursts(
+    df: pd.DataFrame,
+    window: np.timedelta64,
+    minimum: int,
+    distinct_col: str | None = None,
+) -> pd.DataFrame:
+    """Return the rows of every time window that is dense for one employee.
+
+    A window opens at each of an employee's rows and includes both ends,
+    ``[t, t + window]``. It is dense when it holds at least ``minimum`` rows, or at
+    least ``minimum`` distinct non-null ``distinct_col`` values when that column is
+    given. Rows without an access time belong to no window.
+
+    Returns:
+        The rows of all dense windows, sorted by employee ID and access time.
+    """
+    # NaT would sort to the array end and form a spurious dense window.
+    df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
+    flagged: list[np.ndarray] = []
+
+    for _, group in df.groupby(cfg.COL_EMPLOYEE_ID, sort=False):
+        times = group[cfg.COL_ACCESS_TIME].to_numpy()
+        order = np.argsort(times, kind="mergesort")
+        times = times[order]
+        lo = np.searchsorted(times, times, side="left")
+        hi = np.searchsorted(times, times + window, side="right")
+        if distinct_col is None:
+            sizes = hi - lo
+        else:
+            # Nulls get code -1 and do not count as a value.
+            codes = pd.factorize(group[distinct_col])[0][order]
+            sizes = np.array(
+                [
+                    np.unique(codes[a:b][codes[a:b] >= 0]).size
+                    for a, b in zip(lo, hi, strict=True)
+                ]
+            )
+        dense = sizes >= minimum
+        if not dense.any():
+            continue
+
+        # Union of the dense [lo, hi) ranges as a difference array.
+        diff = np.zeros(times.size + 1, dtype=np.int64)
+        np.add.at(diff, lo[dense], 1)
+        np.add.at(diff, hi[dense], -1)
+        covered = np.cumsum(diff[:-1]) > 0
+        flagged.append(group.index.to_numpy()[order][covered])
+
+    if not flagged:
+        return pd.DataFrame(columns=df.columns)
+
+    idx = np.sort(np.concatenate(flagged))
+    return df.loc[idx].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
 
 
 def run_and_save_check(

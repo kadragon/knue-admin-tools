@@ -172,8 +172,7 @@ def bench_filters(frames: dict, store: dict[str, float]) -> None:
     with timed("download _check_download_sayu  [.apply regex]", store):
         dr._check_download_sayu(download)
     with timed("download _enrich_access_log  [py loop]", store):
-        dr._enrich_with_access_log_summary(
-            download, access, cfg.CROSS_REF_TIME_WINDOW_MINUTES)
+        dr._enrich_with_access_log_summary(download, access)
 
 
 def main() -> None:

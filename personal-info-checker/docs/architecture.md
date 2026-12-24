@@ -16,7 +16,7 @@ INPUT (xls*/xlsx files in DOWNLOAD_DIR)
 |--------|------|
 | `src/main.py` | Orchestrator — discovers checkers, runs each, aggregates counts, prints summary |
 | `src/config.py` | Constants — column names, thresholds, output naming templates |
-| `src/utils.py` | File/date utilities — load_source(), save_merged_excel(), run_pipeline() |
+| `src/utils.py` | File/date utilities — load_source(), save_merged_excel(), run_pipeline() — and the shared filters rows_in_bursts(), filter_by_time_conditions() |
 | `src/results.py` | `CheckerResult` — outcomes of completed checks and reasons for checks not run |
 | `src/hwpx_writer.py` | Fills the HWPX ledger template from checker outcomes |
 | `src/display.py` | Rich console output — tables, progress, summary panel |

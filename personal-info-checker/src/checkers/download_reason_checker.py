@@ -26,6 +26,7 @@ from ..utils import (
     SourceError,
     filter_by_time_conditions,
     load_source,
+    rows_in_bursts,
     run_pipeline,
     save_merged_excel,
 )
@@ -159,10 +160,13 @@ _REQUIRED_ACCESS_LOG_COLS = frozenset(
 def _enrich_with_access_log_summary(
     download_df: pd.DataFrame,
     access_log_df: pd.DataFrame,
-    window_minutes: int,
     config: DownloadConfig | None = None,
 ) -> pd.DataFrame:
-    """Enrich download records with access log summary within ±window_minutes."""
+    """Summarize the programs each employee used just before every download.
+
+    The first of ``config.cross_ref_window_steps`` that holds an access log decides
+    how many minutes to look back.
+    """
     if config is None:
         config = DownloadConfig()
     result = download_df.copy()
@@ -288,9 +292,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     access_log_df = _load_access_logs(download_dir)
     if access_log_df is not None:
         try:
-            df = _enrich_with_access_log_summary(
-                df, access_log_df, cfg.CROSS_REF_TIME_WINDOW_MINUTES, config
-            )
+            df = _enrich_with_access_log_summary(df, access_log_df, config)
         except Exception as e:
             print_info(
                 f"접속기록 교차 검증 중 오류 발생: {e}. 교차 검증 없이 진행합니다."
@@ -299,16 +301,6 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
         print_info("접속기록 교차 검증을 건너뜁니다.")
 
     save_merged_excel(df, save_dir, cfg.DOWNLOAD_REASON_REPORT_BASE, prev_month)
-
-    _off_hours_holiday = partial(
-        filter_by_time_conditions,
-        time_col=cfg.COL_ACCESS_TIME,
-        employee_id_col=cfg.COL_EMPLOYEE_ID,
-        check_off_hours=True,
-        check_holidays_weekends=True,
-        off_hours_start=config.off_hours_start,
-        off_hours_end=config.off_hours_end,
-    )
 
     checks = [
         CheckSpec(
@@ -327,7 +319,11 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
             description=f"1시간 내 {config.frequency_threshold}건 이상 다운로드",
         ),
         CheckSpec(
-            filter_fn=_off_hours_holiday,
+            filter_fn=partial(
+                filter_by_time_conditions,
+                off_hours=(config.off_hours_start, config.off_hours_end),
+                days_off=True,
+            ),
             suffix=cfg.DOWNLOAD_REASON_OFF_HOURS_SUFFIX,
             description="업무 시간 외/휴일 다운로드",
         ),
@@ -435,47 +431,4 @@ def _filter_high_freq_download(
     if config is None:
         config = DownloadConfig()
 
-    # Rows with a missing timestamp never fell inside any window under the original
-    # per-row mask (NaT comparisons are False). Drop them up front so NaT does not
-    # sort to the array end and form a spurious qualifying window.
-    df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
-
-    if df.empty:
-        return pd.DataFrame(columns=df.columns)
-
-    # Vectorized sliding window. Per employee, window bounds are kept bit-identical
-    # to the original per-row mask  (t >= t_i) & (t <= t_i + 1h):
-    #   lo_i = searchsorted(t, t_i,      "left")   -> first t >= t_i
-    #   hi_i = searchsorted(t, t_i + 1h, "right")  -> first t  > t_i + 1h
-    # A row is flagged iff it falls in any window whose row count >= threshold;
-    # the union of qualifying [lo_i, hi_i) ranges is computed with a difference
-    # array. See tools/bench_filters_parity.py for the equivalence proof.
-    window = np.timedelta64(1, "h")
-    threshold = config.frequency_threshold
-    flagged: list[np.ndarray] = []
-
-    for _, group in df.groupby(cfg.COL_EMPLOYEE_ID, sort=False):
-        original_index = group.index.to_numpy()
-        times = group[cfg.COL_ACCESS_TIME].to_numpy()
-        order = np.argsort(times, kind="mergesort")
-        times = times[order]
-        original_index = original_index[order]
-        n = times.size
-
-        lo = np.searchsorted(times, times, side="left")
-        hi = np.searchsorted(times, times + window, side="right")
-        qualifying = np.nonzero((hi - lo) >= threshold)[0]
-        if qualifying.size == 0:
-            continue
-
-        diff = np.zeros(n + 1, dtype=np.int64)
-        np.add.at(diff, lo[qualifying], 1)
-        np.add.at(diff, hi[qualifying], -1)
-        covered = np.cumsum(diff[:-1]) > 0
-        flagged.append(original_index[covered])
-
-    if not flagged:
-        return pd.DataFrame(columns=df.columns)
-
-    idx = np.sort(np.concatenate(flagged))
-    return df.loc[idx].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
+    return rows_in_bursts(df, np.timedelta64(1, "h"), config.frequency_threshold)
