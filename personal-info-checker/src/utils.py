@@ -6,6 +6,7 @@ and preparing specific Excel files to process.
 """
 
 import os
+import re
 import tempfile
 import unicodedata
 import zipfile
@@ -16,7 +17,6 @@ from functools import partial
 
 import holidays
 import numpy as np
-import openpyxl
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -44,6 +44,8 @@ _HEADER_ROW_HEIGHT = 30
 _DATA_ROW_HEIGHT = 27
 _LEFT_ALIGN_WIDTH_THRESHOLD = 20
 _MAX_COLUMN_WIDTH = 55  # ~400px
+# Excel allows an apostrophe inside a sheet name but not at either end.
+_FORBIDDEN_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]|^'|'$")
 
 
 def _display_width(text: str) -> int:
@@ -151,45 +153,37 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
             index += 1
 
 
-def save_excel_with_autofit(df: pd.DataFrame, path: str) -> None:
+def save_excel_with_autofit(
+    data: pd.DataFrame | dict[str, pd.DataFrame], path: str
+) -> None:
     """
-    Saves a Pandas DataFrame to an Excel file with KORUS-style formatting.
+    Saves one or more DataFrames to an Excel file with KORUS-style formatting.
 
     Applies Pretendard font, light grey header band, subtle borders,
-    auto-fit column widths, and appropriate row heights.
+    auto-fit column widths, and appropriate row heights. The file appears at
+    ``path`` only when every sheet was written.
 
     Parameters:
-        df (pd.DataFrame): The DataFrame to save.
+        data: The DataFrame to save, or DataFrames by sheet name. Characters that
+        Excel forbids in a sheet name are replaced with "_".
         path (str): The full path (including filename) where the Excel file
         will be saved.
     """
+    sheets = data if isinstance(data, dict) else {"Sheet1": data}
     with tempfile.TemporaryDirectory(dir=os.path.dirname(path) or ".") as tmp:
         staged = os.path.join(tmp, "report.xlsx")
         # ExcelWriter.__exit__ saves even when to_excel fails before creating a sheet.
         with open(staged, "wb") as output:
             writer = pd.ExcelWriter(output, engine="openpyxl")
-            df.to_excel(writer, index=False)
-            ws = writer.book.active
-            if ws is None:
-                raise ValueError(
-                    "활성 워크시트를 찾을 수 없어 서식을 적용할 수 없습니다."
+            for name, df in sheets.items():
+                sheet_name = _FORBIDDEN_SHEET_CHARS.sub(
+                    "_", name[: cfg.SHEET_NAME_MAX_CHARS]
                 )
-            _apply_korus_style(ws)
+                df.to_excel(writer, sheet_name=sheet_name, index=False)
+            for ws in writer.book.worksheets:
+                _apply_korus_style(ws)
             writer.close()
         os.replace(staged, path)
-
-
-def style_excel_file(path: str) -> None:
-    """Apply KORUS-style formatting to all sheets in an existing Excel file.
-
-    Parameters:
-        path (str): The full path to the Excel file to style.
-    """
-    wb = openpyxl.load_workbook(path)
-    for ws in wb.worksheets:
-        _apply_korus_style(ws)
-    wb.save(path)
-    wb.close()
 
 
 class SourceError(Exception):

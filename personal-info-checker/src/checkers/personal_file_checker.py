@@ -24,8 +24,8 @@ from ..utils import (
     CheckSpec,
     load_source,
     run_pipeline,
+    save_excel_with_autofit,
     save_merged_excel,
-    style_excel_file,
 )
 
 _SKLSTF_PATTERN = re.compile(r"sklstfNo=([^&]*)")
@@ -231,25 +231,14 @@ def _extract_and_save_by_job(
         print_result(is_detected=False, description=description)
         return False
 
-    with pd.ExcelWriter(save_path) as writer:
-        for employee_id in target_user_ids:
-            user_job_records_df = job_specific_df[
-                job_specific_df[employee_id_col_to_use] == employee_id
-            ]
-            user_name = ""
-            if (
-                not user_job_records_df.empty
-                and cfg.COL_EMPLOYEE_NAME in user_job_records_df.columns
-            ):
-                user_name = user_job_records_df[cfg.COL_EMPLOYEE_NAME].iloc[0]
-
-            sheet_name = f"{employee_id}_{user_name}"
-            if len(sheet_name) > cfg.SHEET_NAME_MAX_CHARS:
-                sheet_name = sheet_name[: cfg.SHEET_NAME_MAX_CHARS]
-
-            user_job_records_df.to_excel(writer, sheet_name=sheet_name, index=False)
-
-    style_excel_file(save_path)
+    sheets = {}
+    for employee_id in target_user_ids:
+        user_job_records_df = job_specific_df[
+            job_specific_df[employee_id_col_to_use] == employee_id
+        ]
+        user_name = user_job_records_df[cfg.COL_EMPLOYEE_NAME].iloc[0]
+        sheets[f"{employee_id}_{user_name}"] = user_job_records_df
+    save_excel_with_autofit(sheets, save_path)
 
     print_result(
         is_detected=True,
