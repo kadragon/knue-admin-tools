@@ -178,7 +178,7 @@ uv sync --locked --extra dev
 uv run --locked --extra dev pytest --cov=src --cov-report=term-missing
 
 # 정적 분석
-uv run --locked --extra dev ruff check src/
+uv run --locked --extra dev ruff check src tests scripts
 uv run --locked --extra dev mypy src/
 uv run --locked --extra dev bandit -c pyproject.toml -r src/
 ```

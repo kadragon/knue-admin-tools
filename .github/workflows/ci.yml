@@ -47,13 +47,16 @@ jobs:
         run: uv sync --locked --extra dev
 
       - name: Ruff
-        run: uv run --locked --extra dev ruff check src
+        run: uv run --locked --extra dev ruff check src tests scripts
 
       - name: Ruff format
-        run: uv run --locked --extra dev ruff format --check src
+        run: uv run --locked --extra dev ruff format --check src tests scripts
 
       - name: Mypy
         run: uv run --locked --extra dev mypy src
+
+      - name: Bandit
+        run: uv run --locked --extra dev bandit -c pyproject.toml -r src
 
       - name: Pytest
         run: uv run --locked --extra dev pytest

@@ -23,8 +23,8 @@ The tool reads all `개인정보접속기록_*.xls*` files from `DOWNLOAD_DIR`, 
 Run in this order before every commit:
 
 ```bash
-uv run ruff check src                               # lint
-uv run ruff format --check src                      # format check
+uv run ruff check src tests scripts                 # lint
+uv run ruff format --check src tests scripts        # format check
 uv run mypy src                                     # type check
 uv run bandit -r src                                # security scan
 uv run pytest --cov=src --cov-report=term           # tests (≥80% line, ≥70% branch)
@@ -38,7 +38,7 @@ uv run --project personal-info-checker --locked --extra dev pre-commit install
 ```
 
 The root [CI workflow](../../.github/workflows/ci.yml) checks Ruff lint and
-formatting, mypy, pytest, and the harness on every push or PR to `main`.
+formatting, mypy, Bandit, pytest, and the harness on every push or PR to `main`.
 
 ## Sweep
 

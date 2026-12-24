@@ -17,13 +17,13 @@ repos:
     hooks:
     -   id: ruff
         name: Ruff
-        entry: uv run --directory personal-info-checker --locked --extra dev ruff check --fix --exit-non-zero-on-fix src
+        entry: uv run --directory personal-info-checker --locked --extra dev ruff check --fix --exit-non-zero-on-fix src tests scripts
         language: system
         pass_filenames: false
         types: [python]
     -   id: ruff-format
         name: Ruff format
-        entry: uv run --directory personal-info-checker --locked --extra dev ruff format src
+        entry: uv run --directory personal-info-checker --locked --extra dev ruff format src tests scripts
         language: system
         pass_filenames: false
         types: [python]

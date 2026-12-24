@@ -15,7 +15,7 @@ No production code without a failing test first. This applies to bug fixes, new 
 1. Create `tests/checkers/test_{name}_checker.py` with the RED test first.
 2. Create `src/checkers/{name}_checker.py` exposing `run_check(download_dir, save_dir, reference_date) -> CheckerResult`.
 3. The orchestrator (`src/main.py`) auto-discovers checkers — no manual registration needed.
-4. Run quality gates: `uv run ruff check src && uv run mypy src && uv run bandit -r src && uv run pytest --cov=src --cov-report=term`.
+4. Run quality gates: `uv run ruff check src tests scripts && uv run mypy src && uv run bandit -r src && uv run pytest --cov=src --cov-report=term`.
 5. Commit with `[FEAT] Add {name} checker`.
 
 ## Sprint Flow (GitHub issue → tasks → done)
@@ -60,8 +60,8 @@ Prefer a context reset over compaction. If the session is getting long:
 Run in this order (each gate's output informs the next):
 
 ```bash
-uv run ruff check src          # lint
-uv run ruff format --check src # format
+uv run ruff check src tests scripts          # lint
+uv run ruff format --check src tests scripts # format
 uv run mypy src                # types
 uv run bandit -r src           # security
 uv run pytest --cov=src --cov-report=term  # tests (≥80% line, ≥70% branch)
