@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Archive completed sprint notes without modifying the GitHub task queue."""
+"""Clean up sprint tasks without modifying the GitHub task queue."""
 
 import re
 import sys
-from datetime import date
 from pathlib import Path
 
 TASKS = Path("tasks.md")
-CHANGELOG = Path("CHANGELOG.md")
 
 
 def read(path: Path) -> str | None:
@@ -30,26 +28,8 @@ def tasks_title(content: str) -> str:
     return match.group(1).strip() if match else "untitled sprint"
 
 
-def sprint_summary(content: str) -> str:
-    match = re.search(
-        r"Acceptance Criteria[:\s]+(.*?)(?=\n#|\Z)",
-        content,
-        re.DOTALL | re.IGNORECASE,
-    )
-    if match:
-        return match.group(1).strip()[:120].replace("\n", " ")
-    return "sprint completed"
-
-
 def unfinished_items(content: str) -> list[str]:
     return re.findall(r"^\s*-\s*\[\s\].+", content, re.MULTILINE)
-
-
-def append_changelog(title: str, summary: str) -> None:
-    if CHANGELOG.exists():
-        entry = f"\n## {date.today()} — {title}\n\n{summary}\n"
-        with CHANGELOG.open("a", encoding="utf-8") as changelog:
-            changelog.write(entry)
 
 
 def main() -> None:
@@ -73,7 +53,6 @@ def main() -> None:
             print("Unfinished items to file as task-queue issues:")
             for item in pending:
                 print(item)
-        append_changelog(title, sprint_summary(tasks_content))
         TASKS.unlink()
         print(
             f"Sprint '{title}' done. tasks.md removed; its PR should close the issue."
