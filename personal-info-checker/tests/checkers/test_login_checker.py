@@ -287,6 +287,25 @@ class TestEstimateIpSwitchReason:
         assert cfg.COL_ESTIMATED_REASON in result.columns
         assert (result[cfg.COL_ESTIMATED_REASON] != "").all()
 
+    def test_malformed_ip_warning_masks_identifiers(self, caplog):
+        df = pd.DataFrame(
+            {
+                cfg.COL_EMPLOYEE_ID: ["emp1", "emp1"],
+                cfg.COL_ACCESS_TIME: [
+                    datetime(2023, 9, 1, 9, 0),
+                    datetime(2023, 9, 1, 9, 30),
+                ],
+                cfg.COL_IP: ["192.0.2.10", "192.0.2"],
+            }
+        )
+
+        lc._estimate_ip_switch_reason(df)
+
+        assert "malformed IP" in caplog.text
+        assert "***" in caplog.text
+        assert "192.0.2" not in caplog.text
+        assert "emp1" not in caplog.text
+
     def test_malformed_ip_skipped_no_crash(self):
         df = pd.DataFrame(
             {
