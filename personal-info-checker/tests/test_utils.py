@@ -273,6 +273,15 @@ class TestMergeAndPreprocessFiles:
         with pytest.raises(utils.SourceError, match=f"ID 컬럼.*{id_column}"):
             utils.load_source(temp_dir, "log_", "report", id_column)
 
+    def test_cached_source_still_requires_the_id(self, temp_dir):
+        pd.DataFrame({"교번": [1001]}).to_excel(
+            f"{temp_dir}/log_{datetime.today():%Y%m}.xlsx", index=False
+        )
+        utils.load_source(temp_dir, "log_", "report")
+
+        with pytest.raises(utils.SourceError, match="ID 컬럼"):
+            utils.load_source(temp_dir, "log_", "report", cfg.COL_REGISTRANT_ID)
+
     def test_load_source_ignores_other_id_columns(self, temp_dir):
         prefix = f"log_{datetime.today():%Y%m}"
         pd.DataFrame({"등록자신분번호": [1], "교번": [2]}).to_excel(

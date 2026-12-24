@@ -309,7 +309,7 @@ def _merge_and_preprocess_files(
     return merged_df
 
 
-_SOURCE_CACHE: dict[tuple[str, str], pd.DataFrame] = {}
+_SOURCE_CACHE: dict[tuple[str, str, str], pd.DataFrame] = {}
 
 
 def load_source(
@@ -330,7 +330,7 @@ def load_source(
         SourceError: If the files are missing, unreadable, or cannot be parsed.
     """
     month_prefix = f"{file_prefix}{datetime.today().strftime('%Y%m')}"
-    key = (download_dir, month_prefix)
+    key = (download_dir, month_prefix, id_column)
     if key not in _SOURCE_CACHE:
         try:
             excel_files = _find_excel_files(download_dir, month_prefix)
