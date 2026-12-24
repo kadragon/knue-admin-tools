@@ -252,6 +252,18 @@ class TestMergeAndPreprocessFiles:
         with pytest.raises(utils.SourceError, match="ID 컬럼.*교번.*신분번호"):
             utils.load_source(temp_dir, "log_", "report")
 
+    def test_space_only_ids_are_missing(self, temp_dir, mocker, capsys):
+        # xlrd keeps the spaces of a .xls cell.
+        mocker.patch(
+            "pandas.read_excel",
+            return_value=pd.DataFrame({"교번": ["1001", " ", "  "]}),
+        )
+
+        result = utils._merge_and_preprocess_files(["a.xls"], temp_dir)
+
+        assert result["교직원ID"].isna().tolist() == [False, True, True]
+        assert "빈 행 2건" in capsys.readouterr().out
+
     @pytest.mark.parametrize("failure", ["unreadable", "corrupt"])
     def test_read_error_omits_file_name(self, temp_dir, mocker, capsys, failure):
         name = "log_가나다.xlsx"
@@ -268,6 +280,19 @@ class TestMergeAndPreprocessFiles:
             utils._merge_and_preprocess_files([name], temp_dir)
 
         assert "가나다" not in str(error.value) + capsys.readouterr().out
+
+    def test_colliding_sheet_names_stay_separate(self, temp_dir):
+        path = os.path.join(temp_dir, "test.xlsx")
+        long = "x" * 40
+        names = ["A/B", "A:B", "a_b", long, long]
+        sheets = [(name, pd.DataFrame({"n": [i]})) for i, name in enumerate(names)]
+
+        utils.save_excel_with_autofit(sheets, path)
+
+        wb = openpyxl.load_workbook(path)
+        assert wb.sheetnames == ["A_B", "A_B_2", "a_b_3", "x" * 31, "x" * 29 + "_2"]
+        assert [ws["A2"].value for ws in wb.worksheets] == [0, 1, 2, 3, 4]
+        wb.close()
 
 
 class TestLoadAndSaveSource:

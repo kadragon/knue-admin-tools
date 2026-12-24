@@ -153,8 +153,21 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
             index += 1
 
 
+def _unique_sheet_name(name: str, used: set[str]) -> str:
+    """Return a valid sheet name not in ``used`` (case-folded) and add it there."""
+    base = _FORBIDDEN_SHEET_CHARS.sub("_", name[: cfg.SHEET_NAME_MAX_CHARS])
+    result = base
+    number = 2
+    while result.casefold() in used:
+        suffix = f"_{number}"
+        result = base[: cfg.SHEET_NAME_MAX_CHARS - len(suffix)] + suffix
+        number += 1
+    used.add(result.casefold())
+    return result
+
+
 def save_excel_with_autofit(
-    data: pd.DataFrame | dict[str, pd.DataFrame], path: str
+    data: pd.DataFrame | list[tuple[str, pd.DataFrame]], path: str
 ) -> None:
     """
     Saves one or more DataFrames to an Excel file with KORUS-style formatting.
@@ -164,21 +177,21 @@ def save_excel_with_autofit(
     ``path`` only when every sheet was written.
 
     Parameters:
-        data: The DataFrame to save, or DataFrames by sheet name. Characters that
-        Excel forbids in a sheet name are replaced with "_".
+        data: The DataFrame to save, or pairs of sheet name and DataFrame. Each pair
+        gets its own sheet: characters that Excel forbids become "_", and a name
+        already taken gets a number.
         path (str): The full path (including filename) where the Excel file
         will be saved.
     """
-    sheets = data if isinstance(data, dict) else {"Sheet1": data}
+    sheets = [("Sheet1", data)] if isinstance(data, pd.DataFrame) else data
+    used: set[str] = set()
     with tempfile.TemporaryDirectory(dir=os.path.dirname(path) or ".") as tmp:
         staged = os.path.join(tmp, "report.xlsx")
         # ExcelWriter.__exit__ saves even when to_excel fails before creating a sheet.
         with open(staged, "wb") as output:
             writer = pd.ExcelWriter(output, engine="openpyxl")
-            for name, df in sheets.items():
-                sheet_name = _FORBIDDEN_SHEET_CHARS.sub(
-                    "_", name[: cfg.SHEET_NAME_MAX_CHARS]
-                )
+            for name, df in sheets:
+                sheet_name = _unique_sheet_name(name, used)
                 df.to_excel(writer, sheet_name=sheet_name, index=False)
             for ws in writer.book.worksheets:
                 _apply_korus_style(ws)
@@ -221,8 +234,8 @@ def _standardize_headers(df: pd.DataFrame) -> pd.DataFrame:
             continue
         if len(found) > 1:
             print_info(
-                f"경고: 입력 파일에 '{found[0]}'과 '{found[1]}' 컬럼이 모두 존재합니다. "
-                f"'{found[0]}'을 '{standard}'로 우선 사용합니다."
+                f"경고: 입력 파일에 '{found[0]}'과 '{found[1]}' 컬럼이 모두 "
+                f"존재합니다. '{found[0]}'을 '{standard}'로 우선 사용합니다."
             )
         df = df.rename(columns={found[0]: standard})
 
@@ -279,6 +292,15 @@ def _merge_and_preprocess_files(
                 .astype("str")
                 .str.strip()
                 .str.replace(r"\.0$", "", regex=True)
+                .replace("", None)
+            )
+
+    if cfg.COL_EMPLOYEE_ID in merged_df.columns:
+        blank_ids = int(merged_df[cfg.COL_EMPLOYEE_ID].isna().sum())
+        if blank_ids:
+            print_info(
+                f"경고: '{cfg.COL_EMPLOYEE_ID}'가 빈 행 {blank_ids}건은 "
+                "직원별 건수 검사에 포함되지 않습니다."
             )
 
     return merged_df

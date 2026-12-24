@@ -231,13 +231,13 @@ def _extract_and_save_by_job(
         print_result(is_detected=False, description=description)
         return False
 
-    sheets = {}
+    sheets = []
     for employee_id in target_user_ids:
         user_job_records_df = job_specific_df[
             job_specific_df[employee_id_col_to_use] == employee_id
         ]
         user_name = user_job_records_df[cfg.COL_EMPLOYEE_NAME].iloc[0]
-        sheets[f"{employee_id}_{user_name}"] = user_job_records_df
+        sheets.append((f"{employee_id}_{user_name}", user_job_records_df))
     save_excel_with_autofit(sheets, save_path)
 
     print_result(
