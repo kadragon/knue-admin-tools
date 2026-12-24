@@ -60,7 +60,7 @@ Messages and troubleshooting steps are in [runbook.md](runbook.md).
 ## PIPA / Security Conventions
 
 - **Never log PII.** The columns `교직원ID`, `IP`, `다운로드사유` are personal information. Do not include raw values in log messages. Mask with `***` if a value must appear.
-- **Path traversal.** Validate that `DOWNLOAD_DIR` and `SAVE_DIR` are absolute paths and do not contain `..` before use. `src/utils.py` handles this.
+- **Directory paths.** `DOWNLOAD_DIR` and `SAVE_DIR` come from the operator's own `.env` and are used as given. `main()` checks only that both are set; use absolute paths, because a relative one resolves against the working directory.
 - **No unsafe deserialization.** Never load user-supplied data with Python's native binary object serialization formats. Use pandas / openpyxl for Excel files only.
 - **No weak hashes.** Do not use MD5 or SHA-1 for any integrity or comparison purpose; prefer SHA-256 if hashing is needed.
 - **Dependency security.** Run `uv run bandit -r src` before every commit. Dependabot handles version updates; do not downgrade packages to resolve alerts without checking impact.
