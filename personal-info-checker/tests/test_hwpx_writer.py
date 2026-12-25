@@ -267,6 +267,21 @@ class TestOutputValidity:
         )
         assert zipfile.is_zipfile(output)
 
+    def test_read_only_template_gives_a_filled_ledger(self, tmp_path, template_path):
+        Path(template_path).chmod(0o444)
+        xml = _generate(tmp_path, template_path)
+        assert "2026. 5. 1." in xml
+        assert "200,000" in xml
+        assert _TEMPLATE_DATE not in xml
+
+    def test_failed_write_leaves_no_file(self, tmp_path, template_path, mocker):
+        output = tmp_path / "reports" / "ledger.hwpx"
+        output.parent.mkdir()
+        mocker.patch.object(zipfile.ZipFile, "writestr", side_effect=OSError("full"))
+        with pytest.raises(OSError, match="full"):
+            _generate(tmp_path, template_path, output_path=str(output))
+        assert list(output.parent.iterdir()) == []
+
 
 def test_login_finding_reaches_hwpx_without_marking_download(tmp_path, template_path):
     result = run_pipeline(

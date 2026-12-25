@@ -1,14 +1,15 @@
 """Generate HWPX inspection report by filling a template with dynamic values.
 
-HWPX files are ZIP archives containing XML. This module copies a template,
-modifies ``Contents/section0.xml`` to replace placeholder text and set
-checkboxes, then writes the result back into the ZIP.
+HWPX files are ZIP archives containing XML. This module reads a
+template, modifies ``Contents/section0.xml`` to replace placeholder text and set
+checkboxes, then writes the result to a new ZIP.
 """
 
 from __future__ import annotations
 
+import os
 import re
-import shutil
+import tempfile
 import zipfile
 from collections.abc import Mapping
 from datetime import date
@@ -146,6 +147,8 @@ def generate_hwpx_report(
 ) -> None:
     """Generate a filled HWPX report from a template.
 
+    The file appears at ``output_path`` only when it was written completely.
+
     Args:
         template_path: Path to the HWPX template file.
         output_path: Path where the generated HWPX will be written.
@@ -155,22 +158,19 @@ def generate_hwpx_report(
         outcomes: Completed checks and whether each detected anything. Boxes of
             checks missing from it are left blank.
     """
-    # Step 1: Copy template to output
-    shutil.copy2(template_path, output_path)
-
-    # Step 2: Read section0.xml from the ZIP
-    with zipfile.ZipFile(output_path, "r") as zin:
+    # Step 1: Read the template
+    with zipfile.ZipFile(template_path, "r") as zin:
         xml = zin.read("Contents/section0.xml").decode("utf-8")
         all_names = zin.namelist()
         section = "Contents/section0.xml"
         other_files = {name: zin.read(name) for name in all_names if name != section}
 
-    # Step 3: Text replacements
+    # Step 2: Text replacements
     xml = xml.replace(_TEMPLATE_DATE, _date_text(inspection_date))
     xml = xml.replace(_TEMPLATE_LOG_COUNT, _count_text(log_count))
     xml = xml.replace(_TEMPLATE_MONTH, _month_text(prev_month))
 
-    # Step 4: Checkbox replacements - 정상/비정상
+    # Step 3: Checkbox replacements - 정상/비정상
     xml = _replace_checkboxes(
         xml,
         _RE_NORMAL_ABNORMAL,
@@ -181,7 +181,7 @@ def generate_hwpx_report(
         blank_text=_NORMAL_ABNORMAL_BLANK,
     )
 
-    # Step 5: Checkbox replacements - 유/무
+    # Step 4: Checkbox replacements - 유/무
     xml = _replace_checkboxes(
         xml,
         _RE_YU_MU,
@@ -192,8 +192,11 @@ def generate_hwpx_report(
         blank_text=_YU_MU_BLANK,
     )
 
-    # Step 6: Write modified XML back into the ZIP
-    with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as zout:
-        for name, data in other_files.items():
-            zout.writestr(name, data)
-        zout.writestr("Contents/section0.xml", xml.encode("utf-8"))
+    # Step 5: Write a staged file, then move it to the output path
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(output_path) or ".") as tmp:
+        staged = os.path.join(tmp, "ledger.hwpx")
+        with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as zout:
+            for name, data in other_files.items():
+                zout.writestr(name, data)
+            zout.writestr("Contents/section0.xml", xml.encode("utf-8"))
+        os.replace(staged, output_path)
