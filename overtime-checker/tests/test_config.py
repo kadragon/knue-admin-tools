@@ -1,0 +1,37 @@
+import json
+
+import pytest
+
+import app
+from utils.config_utils import load_config
+
+
+@pytest.fixture
+def offered(monkeypatch):
+    """Accept every prompt; returns the defaults the user would see."""
+    monkeypatch.setattr(app.Prompt, "ask", lambda _, default: default)
+    return lambda path: app.get_user_inputs(load_config(str(path)))
+
+
+DEFAULTS = {
+    "DOWNLOAD_DIR": "",
+    "WORK_DIR": "",
+    "MEAL_FEE": "5500",
+    "OFFICIAL_DATA_NAMES_STR": "",
+}
+
+
+@pytest.mark.parametrize("content", [None, "{broken", "{}"])
+def test_defaults_without_saved_settings(tmp_path, offered, content):
+    path = tmp_path / "config.json"
+    if content is not None:
+        path.write_text(content)
+
+    assert offered(path) == DEFAULTS
+
+
+def test_saved_settings_replace_only_their_own_defaults(tmp_path, offered):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"WORK_DIR": "/work", "MEAL_FEE": "7000"}))
+
+    assert offered(path) == {**DEFAULTS, "WORK_DIR": "/work", "MEAL_FEE": "7000"}

@@ -19,7 +19,6 @@ import numpy as np
 import pandas as pd
 
 from .. import config as cfg
-from ..config import LoginConfig
 from ..display import print_checker_header, print_info
 from ..results import CheckerResult
 from ..utils import (
@@ -59,24 +58,23 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     """
     print_checker_header(cfg.LOGIN_CHECK_REPORT_BASE)
 
-    config = LoginConfig()
     df = load_source(
         download_dir, cfg.LOGIN_LOG_FILE_PREFIX, cfg.LOGIN_CHECK_REPORT_BASE
     )
 
     checks = [
         CheckSpec(
-            filter_fn=partial(_filter_ip_switch, config=config),
+            filter_fn=_filter_ip_switch,
             suffix=cfg.LOGIN_REPORT_IP_SWITCH_SUFFIX,
             description=(
-                f"{config.ip_switch_window_hours}시간 내 "
-                f"{config.ip_switch_min_ips}개 이상 IP 사용"
+                f"{cfg.LOGIN_IP_SWITCH_WINDOW_HOURS}시간 내 "
+                f"{cfg.LOGIN_IP_SWITCH_MIN_IPS}개 이상 IP 사용"
             ),
         ),
         CheckSpec(
             filter_fn=partial(
                 filter_by_time_conditions,
-                off_hours=(config.off_hours_start, config.off_hours_end),
+                off_hours=(cfg.LOGIN_OFF_HOURS_START, cfg.LOGIN_OFF_HOURS_END),
             ),
             suffix=cfg.LOGIN_REPORT_OFF_HOURS_SUFFIX,
             description="업무 시간 외 로그인",
@@ -91,16 +89,11 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     return run_pipeline(df, checks, cfg.LOGIN_CHECK_REPORT_BASE, save_dir, prev_month)
 
 
-def _split_into_clusters(
-    group: pd.DataFrame,
-    config: LoginConfig | None = None,
-) -> list[pd.DataFrame]:
+def _split_into_clusters(group: pd.DataFrame) -> list[pd.DataFrame]:
     """Split a sorted group of rows into time-based clusters.
 
-    Consecutive rows with a gap > ip_switch_window_hours form separate clusters.
+    Consecutive rows with a gap > LOGIN_IP_SWITCH_WINDOW_HOURS form separate clusters.
     """
-    if config is None:
-        config = LoginConfig()
     sorted_group = group.sort_values(cfg.COL_ACCESS_TIME)
     clusters: list[pd.DataFrame] = []
     cluster_start = 0
@@ -109,7 +102,7 @@ def _split_into_clusters(
             sorted_group.iloc[i][cfg.COL_ACCESS_TIME]
             - sorted_group.iloc[i - 1][cfg.COL_ACCESS_TIME]
         )
-        if gap > pd.Timedelta(hours=config.ip_switch_window_hours):
+        if gap > pd.Timedelta(hours=cfg.LOGIN_IP_SWITCH_WINDOW_HOURS):
             clusters.append(sorted_group.iloc[cluster_start:i])
             cluster_start = i
     clusters.append(sorted_group.iloc[cluster_start:])
@@ -160,32 +153,26 @@ def _calculate_risk_level(reason: str, has_fast_switch: bool) -> str:
     return fast if has_fast_switch else base
 
 
-def _estimate_ip_switch_reason(
-    df: pd.DataFrame,
-    config: LoginConfig | None = None,
-) -> pd.DataFrame:
+def _estimate_ip_switch_reason(df: pd.DataFrame) -> pd.DataFrame:
     """Estimate the reason for IP switching patterns per cluster.
 
     Splits each employee's flagged rows into time-based clusters
-    (gap > ip_switch_window_hours), then classifies each cluster:
+    (gap > LOGIN_IP_SWITCH_WINDOW_HOURS), then classifies each cluster:
     - All IPs in same /24 → same network PC change
     - All IPs in same /16 but different /24 → campus move
     - Different /16 → external network access
 
     Appends a fast-switch suffix if any consecutive different-IP logins
-    occur within ip_fast_switch_minutes minutes.
+    occur within LOGIN_IP_FAST_SWITCH_MINUTES minutes.
 
     Blank IPs and those that are not IPv4 are skipped during classification.
 
     Parameters:
         df: DataFrame with COL_EMPLOYEE_ID, COL_ACCESS_TIME, COL_IP columns.
-        config: LoginConfig with numeric thresholds. Defaults to LoginConfig().
 
     Returns:
         DataFrame with added COL_ESTIMATED_REASON column.
     """
-    if config is None:
-        config = LoginConfig()
     result = df.copy()
     result[cfg.COL_ESTIMATED_REASON] = ""
     result[cfg.COL_RISK_LEVEL] = ""
@@ -196,7 +183,7 @@ def _estimate_ip_switch_reason(
         return result
 
     for _emp_id, group in result.groupby(cfg.COL_EMPLOYEE_ID):
-        clusters = _split_into_clusters(group, config)
+        clusters = _split_into_clusters(group)
 
         for cluster in clusters:
             parsed = {ip: _parse_ip(ip) for ip in cluster[cfg.COL_IP].dropna().unique()}
@@ -239,7 +226,9 @@ def _estimate_ip_switch_reason(
             for (prev_time, prev_ip), (curr_time, curr_ip) in pairwise(logins):
                 if prev_ip != curr_ip:
                     time_diff = curr_time - prev_time
-                    if time_diff <= pd.Timedelta(minutes=config.ip_fast_switch_minutes):
+                    if time_diff <= pd.Timedelta(
+                        minutes=cfg.LOGIN_IP_FAST_SWITCH_MINUTES
+                    ):
                         has_fast_switch = True
                         break
 
@@ -256,10 +245,7 @@ def _estimate_ip_switch_reason(
     return result
 
 
-def _filter_ip_switch(
-    df: pd.DataFrame,
-    config: LoginConfig | None = None,
-) -> pd.DataFrame:
+def _filter_ip_switch(df: pd.DataFrame) -> pd.DataFrame:
     """
     Filters users who logged in from multiple unique IP addresses within a
     defined time window. Only IPv4 addresses count; blank and other values do not.
@@ -269,7 +255,6 @@ def _filter_ip_switch(
                            `COL_ACCESS_TIME` (access timestamp) and
                            `COL_IP` (IP address),
                            and `COL_EMPLOYEE_ID` (employee identifier).
-        config: LoginConfig with numeric thresholds. Defaults to LoginConfig().
 
     Returns:
         pd.DataFrame: DataFrame containing user records that triggered IP change alerts,
@@ -284,9 +269,6 @@ def _filter_ip_switch(
     if cfg.COL_IP not in df.columns:
         raise ValueError(f"'{cfg.COL_IP}' 컬럼을 찾을 수 없습니다.")
 
-    if config is None:
-        config = LoginConfig()
-
     ips = df[cfg.COL_IP]
     addresses = [_parse_ip(ip) for ip in ips]
     malformed = int(ips.notna().sum()) - sum(a is not None for a in addresses)
@@ -298,9 +280,9 @@ def _filter_ip_switch(
 
     flagged = rows_in_bursts(
         df.assign(**{cfg.COL_IP: pd.Series(addresses, df.index, dtype=object)}),
-        np.timedelta64(config.ip_switch_window_hours, "h"),
-        config.ip_switch_min_ips,
+        np.timedelta64(cfg.LOGIN_IP_SWITCH_WINDOW_HOURS, "h"),
+        cfg.LOGIN_IP_SWITCH_MIN_IPS,
         distinct_col=cfg.COL_IP,
     )
     # The report shows the addresses as recorded, malformed ones included.
-    return _estimate_ip_switch_reason(df.loc[flagged.index], config)
+    return _estimate_ip_switch_reason(df.loc[flagged.index])

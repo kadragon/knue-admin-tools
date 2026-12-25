@@ -19,11 +19,11 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 
 
 def load_config(path: str = CONFIG_FILE) -> Dict[str, Any]:
-    """Load configuration from json file or return defaults."""
+    """Load the saved settings; a setting that was not saved has its default."""
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as f:
             try:
-                return json.load(f)
+                return {**DEFAULT_CONFIG, **json.load(f)}
             except json.JSONDecodeError:
                 # broken file fallback to defaults
                 return DEFAULT_CONFIG.copy()

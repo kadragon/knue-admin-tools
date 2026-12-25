@@ -18,7 +18,6 @@ import numpy as np
 import pandas as pd
 
 from .. import config as cfg
-from ..config import DownloadConfig
 from ..display import print_checker_header, print_info
 from ..results import CheckerResult
 from ..utils import (
@@ -154,15 +153,12 @@ _REQUIRED_ACCESS_LOG_COLS = frozenset(
 def _enrich_with_access_log_summary(
     download_df: pd.DataFrame,
     access_log_df: pd.DataFrame,
-    config: DownloadConfig | None = None,
 ) -> pd.DataFrame:
     """Summarize the programs each employee used just before every download.
 
-    The first of ``config.cross_ref_window_steps`` that holds an access log decides
+    The first of ``CROSS_REF_WINDOW_STEPS`` that holds an access log decides
     how many minutes to look back.
     """
-    if config is None:
-        config = DownloadConfig()
     result = download_df.copy()
     result[cfg.COL_ACCESS_LOG_SUMMARY] = ""
 
@@ -173,8 +169,6 @@ def _enrich_with_access_log_summary(
     if missing:
         print_info(f"접속기록에 필수 컬럼 누락: {missing}. 교차 검증을 건너뜁니다.")
         return result
-
-    window_steps = config.cross_ref_window_steps
 
     # Pre-group: sorted timestamps + labels as numpy arrays per employee
     grouped: dict[str, tuple[Any, Any]] = {}
@@ -207,7 +201,7 @@ def _enrich_with_access_log_summary(
 
         # Try expanding windows: 5 -> 10 -> 15
         matched_window = None
-        for step in window_steps:
+        for step in cfg.CROSS_REF_WINDOW_STEPS:
             window_ns = np.timedelta64(step, "m")
             lo = np.searchsorted(
                 before_timestamps, download_time - window_ns, side="left"
@@ -270,7 +264,6 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     """
     print_checker_header(cfg.DOWNLOAD_REASON_REPORT_BASE)
 
-    config = DownloadConfig()
     df = load_source(
         download_dir,
         cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX,
@@ -280,7 +273,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     access_log_df = _load_access_logs(download_dir)
     if access_log_df is not None:
         try:
-            df = _enrich_with_access_log_summary(df, access_log_df, config)
+            df = _enrich_with_access_log_summary(df, access_log_df)
         except Exception as e:
             print_info(
                 f"접속기록 교차 검증 중 오류 발생: {e}. 교차 검증 없이 진행합니다."
@@ -295,19 +288,19 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
             description="다운로드 사유 비정상",
         ),
         CheckSpec(
-            filter_fn=partial(_filter_high_download_users, config=config),
+            filter_fn=_filter_high_download_users,
             suffix=cfg.DOWNLOAD_REASON_HIGH_DOWNLOAD_COUNT_SUFFIX,
-            description=f"다운로드 {config.count_threshold}건 이상",
+            description=f"다운로드 {cfg.DOWNLOAD_COUNT_THRESHOLD}건 이상",
         ),
         CheckSpec(
-            filter_fn=partial(_filter_high_freq_download, config=config),
+            filter_fn=_filter_high_freq_download,
             suffix=cfg.DOWNLOAD_REASON_HIGH_FREQUENCY_SUFFIX,
-            description=f"1시간 내 {config.frequency_threshold}건 이상 다운로드",
+            description=f"1시간 내 {cfg.DOWNLOAD_FREQUENCY_THRESHOLD}건 이상 다운로드",
         ),
         CheckSpec(
             filter_fn=partial(
                 filter_by_time_conditions,
-                off_hours=(config.off_hours_start, config.off_hours_end),
+                off_hours=(cfg.DOWNLOAD_OFF_HOURS_START, cfg.DOWNLOAD_OFF_HOURS_END),
                 days_off=True,
             ),
             suffix=cfg.DOWNLOAD_REASON_OFF_HOURS_SUFFIX,
@@ -349,10 +342,7 @@ def _check_download_sayu(df: pd.DataFrame) -> pd.DataFrame:
     return filtered_df.sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
 
 
-def _filter_high_download_users(
-    df: pd.DataFrame,
-    config: DownloadConfig | None = None,
-) -> pd.DataFrame:
+def _filter_high_download_users(df: pd.DataFrame) -> pd.DataFrame:
     """
     Filters users whose total download record count meets or exceeds the threshold.
 
@@ -361,7 +351,6 @@ def _filter_high_download_users(
                            `COL_DOWNLOAD_COUNT` (number of downloaded records),
                            `COL_EMPLOYEE_ID` (employee ID),
                            `COL_ACCESS_TIME` (access timestamp).
-        config: DownloadConfig with numeric thresholds. Defaults to DownloadConfig().
 
     Returns:
         pd.DataFrame: DataFrame containing all download records of users
@@ -370,9 +359,6 @@ def _filter_high_download_users(
     Raises:
         ValueError: If the `COL_DOWNLOAD_COUNT` column is missing.
     """
-    if config is None:
-        config = DownloadConfig()
-
     if cfg.COL_DOWNLOAD_COUNT not in df.columns:
         raise ValueError(f"'{cfg.COL_DOWNLOAD_COUNT}' 컬럼을 찾을 수 없습니다.")
 
@@ -380,7 +366,7 @@ def _filter_high_download_users(
         cfg.COL_DOWNLOAD_COUNT
     ].sum()
     target_users = download_sum_per_user[
-        download_sum_per_user >= config.count_threshold
+        download_sum_per_user >= cfg.DOWNLOAD_COUNT_THRESHOLD
     ].index
 
     return df[df[cfg.COL_EMPLOYEE_ID].isin(target_users)].sort_values(
@@ -388,10 +374,7 @@ def _filter_high_download_users(
     )
 
 
-def _filter_high_freq_download(
-    df: pd.DataFrame,
-    config: DownloadConfig | None = None,
-) -> pd.DataFrame:
+def _filter_high_freq_download(df: pd.DataFrame) -> pd.DataFrame:
     """
     Filters users who downloaded data at high frequency (threshold or more
     times within one hour).
@@ -400,7 +383,6 @@ def _filter_high_freq_download(
         df (pd.DataFrame): DataFrame containing download records. Expected columns:
                            `COL_ACCESS_TIME` (access timestamp),
                            `COL_EMPLOYEE_ID` (employee ID).
-        config: DownloadConfig with numeric thresholds. Defaults to DownloadConfig().
 
     Returns:
         pd.DataFrame: DataFrame containing records corresponding to
@@ -414,7 +396,4 @@ def _filter_high_freq_download(
     if df is None:
         raise ValueError("Input DataFrame cannot be None.")
 
-    if config is None:
-        config = DownloadConfig()
-
-    return rows_in_bursts(df, np.timedelta64(1, "h"), config.frequency_threshold)
+    return rows_in_bursts(df, np.timedelta64(1, "h"), cfg.DOWNLOAD_FREQUENCY_THRESHOLD)
