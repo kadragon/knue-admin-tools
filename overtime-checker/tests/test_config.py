@@ -16,7 +16,6 @@ def offered(monkeypatch):
 DEFAULTS = {
     "DOWNLOAD_DIR": "",
     "WORK_DIR": "",
-    "MEAL_FEE": "5500",
     "OFFICIAL_DATA_NAMES_STR": "",
 }
 
@@ -32,6 +31,7 @@ def test_defaults_without_saved_settings(tmp_path, offered, content):
 
 def test_saved_settings_replace_only_their_own_defaults(tmp_path, offered):
     path = tmp_path / "config.json"
+    # Older versions saved MEAL_FEE, which is no longer a setting.
     path.write_text(json.dumps({"WORK_DIR": "/work", "MEAL_FEE": "7000"}))
 
-    assert offered(path) == {**DEFAULTS, "WORK_DIR": "/work", "MEAL_FEE": "7000"}
+    assert offered(path) == {**DEFAULTS, "WORK_DIR": "/work"}

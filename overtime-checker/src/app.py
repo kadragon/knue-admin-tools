@@ -17,7 +17,6 @@ from utils.config_utils import (
     save_config,
     DOWNLOAD_DIR_KEY,
     WORK_DIR_KEY,
-    MEAL_FEE_KEY,
     OFFICIAL_DATA_NAMES_STR_KEY,
 )
 from main import main as cli_main
@@ -54,11 +53,6 @@ def get_user_inputs(config: Dict[str, Any]) -> Dict[str, str]:
         default=config[WORK_DIR_KEY]
     ).strip()
 
-    meal_fee = Prompt.ask(
-        "💰 [yellow]매식비 기준 금액[/yellow]",
-        default=config[MEAL_FEE_KEY]
-    ).strip()
-
     names_str = Prompt.ask(
         "👤 [yellow]대상자 이름[/yellow] [dim](쉼표로 구분)[/dim]",
         default=config[OFFICIAL_DATA_NAMES_STR_KEY]
@@ -67,7 +61,6 @@ def get_user_inputs(config: Dict[str, Any]) -> Dict[str, str]:
     return {
         DOWNLOAD_DIR_KEY: download_dir,
         WORK_DIR_KEY: work_dir,
-        MEAL_FEE_KEY: meal_fee,
         OFFICIAL_DATA_NAMES_STR_KEY: names_str
     }
 
@@ -102,7 +95,6 @@ def show_config_summary(inputs: Dict[str, str]) -> None:
 
     table.add_row("📁 다운로드 폴더", inputs[DOWNLOAD_DIR_KEY])
     table.add_row("💾 작업 폴더", inputs[WORK_DIR_KEY])
-    table.add_row("💰 매식비 기준", inputs[MEAL_FEE_KEY])
     table.add_row("👤 대상자 이름", inputs[OFFICIAL_DATA_NAMES_STR_KEY] or "[dim]없음[/dim]")
 
     console.print()
@@ -130,7 +122,6 @@ def run_processing(inputs: Dict[str, str]) -> None:
         cli_main(
             download_dir=inputs[DOWNLOAD_DIR_KEY],
             work_dir=inputs[WORK_DIR_KEY],
-            meal_fee=inputs[MEAL_FEE_KEY],
             official_data_names_str=inputs[OFFICIAL_DATA_NAMES_STR_KEY]
         )
 

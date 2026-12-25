@@ -29,7 +29,6 @@ def generate_official_data(monthly_xlsx: str, count_data: dict, names: List[str]
 def main(
     download_dir: str,
     work_dir: str,
-    meal_fee: str,
     official_data_names_str: str,
 ) -> None:
     console.print("\n[bold cyan]📋 초과근무승인 파일 처리를 시작합니다.[/bold cyan]\n")
