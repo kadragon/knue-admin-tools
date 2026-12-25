@@ -47,22 +47,22 @@ def get_user_inputs(config: Dict[str, Any]) -> Dict[str, str]:
 
     download_dir = Prompt.ask(
         "📁 [yellow]다운로드 폴더[/yellow]",
-        default=config.get(DOWNLOAD_DIR_KEY, "")
+        default=config[DOWNLOAD_DIR_KEY]
     ).strip()
 
     work_dir = Prompt.ask(
         "💾 [yellow]작업결과 저장 폴더[/yellow]",
-        default=config.get(WORK_DIR_KEY, "")
+        default=config[WORK_DIR_KEY]
     ).strip()
 
     meal_fee = Prompt.ask(
         "💰 [yellow]매식비 기준 금액[/yellow]",
-        default=config.get(MEAL_FEE_KEY, "5500")
+        default=config[MEAL_FEE_KEY]
     ).strip()
 
     names_str = Prompt.ask(
         "👤 [yellow]대상자 이름[/yellow] [dim](쉼표로 구분)[/dim]",
-        default=config.get(OFFICIAL_DATA_NAMES_STR_KEY, "")
+        default=config[OFFICIAL_DATA_NAMES_STR_KEY]
     ).strip()
 
     return {
