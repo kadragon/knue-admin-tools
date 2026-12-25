@@ -25,7 +25,6 @@ import pandas as pd
 import src.config as cfg
 from src.checkers import download_reason_checker as dr
 from src.checkers import login_checker as lc
-from src.config import DownloadConfig, LoginConfig
 
 RNG = np.random.default_rng(7)
 
@@ -33,16 +32,14 @@ RNG = np.random.default_rng(7)
 # --------------------------------------------------------------------------- #
 # Fast reimplementations                                                       #
 # --------------------------------------------------------------------------- #
-def _filter_high_freq_fast(df: pd.DataFrame, config: DownloadConfig | None = None):
+def _filter_high_freq_fast(df: pd.DataFrame):
     if df is None:
         raise ValueError("Input DataFrame cannot be None.")
-    if config is None:
-        config = DownloadConfig()
     if df.empty:
         return pd.DataFrame(columns=df.columns)
 
     window = np.timedelta64(1, "h")
-    thr = config.frequency_threshold
+    thr = cfg.DOWNLOAD_FREQUENCY_THRESHOLD
     flagged: list[np.ndarray] = []
 
     for _, g in df.groupby(cfg.COL_EMPLOYEE_ID, sort=False):
@@ -69,14 +66,12 @@ def _filter_high_freq_fast(df: pd.DataFrame, config: DownloadConfig | None = Non
     return df.loc[idx].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
 
 
-def _filter_ip_switch_fast(df: pd.DataFrame, config: LoginConfig | None = None):
+def _filter_ip_switch_fast(df: pd.DataFrame):
     if df is None:
         raise ValueError("Input DataFrame cannot be None.")
-    if config is None:
-        config = LoginConfig()
 
-    window = np.timedelta64(config.ip_switch_window_hours, "h")
-    min_ips = config.ip_switch_min_ips
+    window = np.timedelta64(cfg.LOGIN_IP_SWITCH_WINDOW_HOURS, "h")
+    min_ips = cfg.LOGIN_IP_SWITCH_MIN_IPS
     flagged: list[np.ndarray] = []
 
     for _, g in df.groupby(cfg.COL_EMPLOYEE_ID, sort=False):
@@ -115,7 +110,7 @@ def _filter_ip_switch_fast(df: pd.DataFrame, config: LoginConfig | None = None):
 
     idx = np.sort(np.concatenate(flagged))
     result_df = df.loc[idx].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
-    return lc._estimate_ip_switch_reason(result_df, config)
+    return lc._estimate_ip_switch_reason(result_df)
 
 
 # --------------------------------------------------------------------------- #
