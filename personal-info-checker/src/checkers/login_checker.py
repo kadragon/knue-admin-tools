@@ -12,6 +12,7 @@ to separate Excel files.
 import logging
 import re
 from functools import partial
+from ipaddress import IPv4Address, IPv4Network
 from itertools import pairwise
 
 import numpy as np
@@ -119,39 +120,28 @@ logger = logging.getLogger(__name__)
 
 
 _IPV4_SHAPE = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
+_RFC1918 = tuple(
+    IPv4Network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
 
 
-def _ip_octets(ip: object) -> list[str] | None:
-    """Split an address into its four octets, or None if it is not an IPv4 address.
+def _parse_ip(ip: object) -> IPv4Address | None:
+    """Read an address, or return None if it is not an IPv4 address.
 
-    Octets are read as decimal and returned without leading zeros, so
-    ``192.168.001.010`` and ``192.168.1.10`` are the same address. So is the
-    IPv4-mapped form ``::ffff:192.168.1.10``.
+    Octets are read as decimal, so ``192.168.001.010`` and ``192.168.1.10`` are the
+    same address. So is the IPv4-mapped form ``::ffff:192.168.1.10``.
     """
     text = str(ip).strip().lower().removeprefix("::ffff:")
     if not _IPV4_SHAPE.fullmatch(text):
         return None
+    # IPv4Address rejects leading zeros in text, so it gets the octet values.
     octets = [int(part) for part in text.split(".")]
-    return [str(octet) for octet in octets] if max(octets) <= 255 else None
+    return IPv4Address(bytes(octets)) if max(octets) <= 255 else None
 
 
-def _is_private_ip_octets(octets: list[str]) -> bool:
-    """Check if parsed IP octets are in RFC 1918 private range."""
-    try:
-        if len(octets) != 4:
-            return False
-        nums = [int(o) for o in octets]
-        if any(n < 0 or n > 255 for n in nums):
-            return False
-        first, second = nums[0], nums[1]
-    except (ValueError, IndexError):
-        return False
-
-    if first == 10:
-        return True
-    if first == 172 and 16 <= second <= 31:
-        return True
-    return bool(first == 192 and second == 168)
+def _is_private(address: IPv4Address) -> bool:
+    """Check the RFC 1918 ranges; ``is_private`` would also accept loopback etc."""
+    return any(address in network for network in _RFC1918)
 
 
 _RISK_MAP: dict[str, tuple[str, str]] = {
@@ -209,31 +199,25 @@ def _estimate_ip_switch_reason(
         clusters = _split_into_clusters(group, config)
 
         for cluster in clusters:
-            ips = cluster[cfg.COL_IP].dropna().unique()
-            octets = []
-            for ip in ips:
-                parts = _ip_octets(ip)
-                if parts is None:
+            parsed = {ip: _parse_ip(ip) for ip in cluster[cfg.COL_IP].dropna().unique()}
+            for address in parsed.values():
+                if address is None:
                     logger.warning("Skipping malformed IP '***' for employee '***'")
-                    continue
-                if parts not in octets:
-                    octets.append(parts)
+            addresses = {a for a in parsed.values() if a is not None}
 
-            if not octets:
-                result.loc[cluster.index, cfg.COL_ESTIMATED_REASON] = ""
+            if not addresses:
                 continue
 
             # Classify by subnet
-            slash16_set = {(o[0], o[1]) for o in octets}
-            slash24_set = {(o[0], o[1], o[2]) for o in octets}
+            slash16_set = {address.packed[:2] for address in addresses}
+            slash24_set = {address.packed[:3] for address in addresses}
 
             if len(slash16_set) > 1:
                 # Different /16 — classify by private/public status
-                all_private = all(_is_private_ip_octets(o) for o in octets)
-                any_private = any(_is_private_ip_octets(o) for o in octets)
-                if all_private:
+                private = [_is_private(address) for address in addresses]
+                if all(private):
                     reason = cfg.REASON_PRIVATE_CROSS_SUBNET
-                elif any_private:
+                elif any(private):
                     reason = cfg.REASON_PRIVATE_PUBLIC_MIX
                 else:
                     reason = cfg.REASON_PUBLIC_CROSS_NETWORK
@@ -246,11 +230,11 @@ def _estimate_ip_switch_reason(
             # (cluster is already sorted by _split_into_clusters)
             has_fast_switch = False
             logins = [
-                (time, parts)
+                (time, address)
                 for time, ip in zip(
                     cluster[cfg.COL_ACCESS_TIME], cluster[cfg.COL_IP], strict=True
                 )
-                if (parts := _ip_octets(ip)) is not None
+                if (address := parsed.get(ip)) is not None
             ]
             for (prev_time, prev_ip), (curr_time, curr_ip) in pairwise(logins):
                 if prev_ip != curr_ip:
@@ -266,7 +250,7 @@ def _estimate_ip_switch_reason(
 
             result.loc[cluster.index, cfg.COL_ESTIMATED_REASON] = reason
             result.loc[cluster.index, cfg.COL_RISK_LEVEL] = risk
-            result.loc[cluster.index, cfg.COL_UNIQUE_IP_COUNT] = len(octets)
+            result.loc[cluster.index, cfg.COL_UNIQUE_IP_COUNT] = len(addresses)
             result.loc[cluster.index, cfg.COL_UNIQUE_SUBNET_COUNT] = len(slash24_set)
 
     return result
@@ -304,8 +288,7 @@ def _filter_ip_switch(
         config = LoginConfig()
 
     ips = df[cfg.COL_IP]
-    octets = [_ip_octets(ip) for ip in ips]
-    addresses = [None if parts is None else ".".join(parts) for parts in octets]
+    addresses = [_parse_ip(ip) for ip in ips]
     malformed = int(ips.notna().sum()) - sum(a is not None for a in addresses)
     if malformed:
         print_info(
