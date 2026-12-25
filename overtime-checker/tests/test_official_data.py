@@ -75,7 +75,6 @@ def test_file_error_panel_omits_the_file_name(monkeypatch, capsys):
             {
                 app.DOWNLOAD_DIR_KEY: "",
                 app.WORK_DIR_KEY: "",
-                app.MEAL_FEE_KEY: "",
                 app.OFFICIAL_DATA_NAMES_STR_KEY: "",
             }
         )
