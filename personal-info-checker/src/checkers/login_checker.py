@@ -27,7 +27,6 @@ from ..utils import (
     load_source,
     rows_in_bursts,
     run_pipeline,
-    save_merged_excel,
 )
 
 
@@ -63,7 +62,6 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
     df = load_source(
         download_dir, cfg.LOGIN_LOG_FILE_PREFIX, cfg.LOGIN_CHECK_REPORT_BASE
     )
-    save_merged_excel(df, save_dir, cfg.LOGIN_CHECK_REPORT_BASE, prev_month)
 
     checks = [
         CheckSpec(
