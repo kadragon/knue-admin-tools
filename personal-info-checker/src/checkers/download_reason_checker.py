@@ -28,7 +28,6 @@ from ..utils import (
     load_source,
     rows_in_bursts,
     run_pipeline,
-    save_merged_excel,
 )
 
 _JAMO_PATTERN = re.compile(r"[\u3131-\u3163]")
@@ -288,8 +287,6 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
             )
     else:
         print_info("접속기록 교차 검증을 건너뜁니다.")
-
-    save_merged_excel(df, save_dir, cfg.DOWNLOAD_REASON_REPORT_BASE, prev_month)
 
     checks = [
         CheckSpec(

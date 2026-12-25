@@ -11,22 +11,15 @@ bulk access reports may
 have sheets created per user exceeding the threshold.
 """
 
-import os
 import re
 from functools import partial
 
 import pandas as pd
 
 from .. import config as cfg
-from ..display import print_checker_header, print_result
+from ..display import print_checker_header
 from ..results import CheckerResult
-from ..utils import (
-    CheckSpec,
-    load_source,
-    run_pipeline,
-    save_excel_with_autofit,
-    save_merged_excel,
-)
+from ..utils import CheckSpec, load_source, run_pipeline
 
 _SKLSTF_PATTERN = re.compile(r"sklstfNo=([^&]*)")
 
@@ -71,50 +64,30 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
         cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX,
         cfg.PERSONAL_INFO_REPORT_BASE,
     )
-    save_merged_excel(df, save_dir, cfg.PERSONAL_INFO_REPORT_BASE, prev_month)
-
-    # 필터 1: '인사마스터'(HR 마스터) 접근, 본인 접근 제외.
     checks = [
+        # 필터 1: '인사마스터'(HR 마스터) 접근, 본인 접근 제외.
         CheckSpec(
             filter_fn=_filter_by_job_master_exclude_detail_id,
             suffix=cfg.PERSONAL_INFO_ACCESS_MASTER_SUFFIX,
             description="인사마스터 타인 조회",
-        )
-    ]
-    result = run_pipeline(
-        df, checks, cfg.PERSONAL_INFO_REPORT_BASE, save_dir, prev_month
-    )
-
-    # 필터 2, 3: 대량의 기록을 조회하거나 저장하는 사용자.
-    for job, threshold, suffix in (
-        (
-            "조회",
-            cfg.VIEW_THRESHOLD,
-            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
         ),
-        (
-            "저장",
-            cfg.SAVE_THRESHOLD,
-            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX,
-        ),
-    ):
-        filename = cfg.finding_filename(
-            cfg.PERSONAL_INFO_REPORT_BASE, suffix, prev_month
-        )
-        result.record(
-            (cfg.PERSONAL_INFO_REPORT_BASE, suffix),
-            f"{job} {threshold}건 이상",
-            partial(
-                _extract_and_save_by_job,
-                df,
-                os.path.join(save_dir, filename),
-                job=job,
-                threshold=threshold,
-                job_column_name=cfg.COL_JOB_PERFORMANCE,
+        # 필터 2, 3: 대량의 기록을 조회하거나 저장하는 사용자.
+        CheckSpec(
+            filter_fn=partial(
+                _split_bulk_users, job="조회", threshold=cfg.VIEW_THRESHOLD
             ),
-        )
-
-    return result
+            suffix=cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+            description=f"조회 {cfg.VIEW_THRESHOLD}건 이상",
+        ),
+        CheckSpec(
+            filter_fn=partial(
+                _split_bulk_users, job="저장", threshold=cfg.SAVE_THRESHOLD
+            ),
+            suffix=cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_SAVES_SUFFIX,
+            description=f"저장 {cfg.SAVE_THRESHOLD}건 이상",
+        ),
+    ]
+    return run_pipeline(df, checks, cfg.PERSONAL_INFO_REPORT_BASE, save_dir, prev_month)
 
 
 def _filter_by_job_master_exclude_detail_id(df: pd.DataFrame) -> pd.DataFrame:
@@ -183,66 +156,34 @@ def _filter_by_job_master_exclude_detail_id(df: pd.DataFrame) -> pd.DataFrame:
     return filtered_df.sort_values([employee_id_col_to_use, cfg.COL_ACCESS_TIME])
 
 
-def _extract_and_save_by_job(
-    df: pd.DataFrame, save_path: str, job: str, threshold: int, job_column_name: str
-) -> bool:
+def _split_bulk_users(
+    df: pd.DataFrame, job: str, threshold: int
+) -> list[tuple[str, pd.DataFrame]]:
     """
-    Identifies users who performed a specific `job` (e.g., 'query', 'save')
-    more than `threshold` times.
-    For each such user, saves only records matching that job to separate sheets
-    in the specified Excel file.
+    Finds users who performed a specific `job` (e.g., 'query', 'save')
+    at least `threshold` times.
 
     Parameters:
         df (pd.DataFrame): DataFrame containing all personal information access logs.
-        save_path (str): The full path to the Excel file where results will be saved.
-        job (str): The specific job type to count (e.g., 'query', 'save').
+        job (str): The `COL_JOB_PERFORMANCE` value to count (e.g., 'query', 'save').
         threshold (int): The minimum number of times the `job` must be
         performed to flag the user.
-        job_column_name (str): The name of the column in `df` containing the job type
-                               (e.g., `COL_JOB_PERFORMANCE`).
 
     Returns:
-        bool: True if any user reached the threshold.
+        list: For each flagged user, a sheet name made of the ID and the name, and
+        the records of that user matching the job.
 
     Raises:
         ValueError: If required columns (`COL_EMPLOYEE_ID`, `COL_EMPLOYEE_NAME`,
-                       `job_column_name`) are missing.
+                       `COL_JOB_PERFORMANCE`) are missing.
     """
-    employee_id_col_to_use = cfg.COL_EMPLOYEE_ID
-
-    required_cols_check = [
-        employee_id_col_to_use,
-        cfg.COL_EMPLOYEE_NAME,
-        job_column_name,
-    ]
-    for col in required_cols_check:
+    for col in (cfg.COL_EMPLOYEE_ID, cfg.COL_EMPLOYEE_NAME, cfg.COL_JOB_PERFORMANCE):
         if col not in df.columns:
             raise ValueError(f"'{col}' 컬럼을 찾을 수 없어 작업을 추출할 수 없습니다.")
 
-    job_specific_df = df[df[job_column_name] == job]
-    job_counts_per_user = job_specific_df.groupby(employee_id_col_to_use).size()
-    target_user_ids = job_counts_per_user[
-        job_counts_per_user >= threshold
-    ].index.tolist()
-
-    description = f"{job} {threshold}건 이상"
-
-    if not target_user_ids:
-        print_result(is_detected=False, description=description)
-        return False
-
-    sheets = []
-    for employee_id in target_user_ids:
-        user_job_records_df = job_specific_df[
-            job_specific_df[employee_id_col_to_use] == employee_id
-        ]
-        user_name = user_job_records_df[cfg.COL_EMPLOYEE_NAME].iloc[0]
-        sheets.append((f"{employee_id}_{user_name}", user_job_records_df))
-    save_excel_with_autofit(sheets, save_path)
-
-    print_result(
-        is_detected=True,
-        description=f"{description} ({len(target_user_ids)}명)",
-        filename=os.path.basename(save_path),
-    )
-    return True
+    job_df = df[df[cfg.COL_JOB_PERFORMANCE] == job]
+    return [
+        (f"{employee_id}_{records[cfg.COL_EMPLOYEE_NAME].iloc[0]}", records)
+        for employee_id, records in job_df.groupby(cfg.COL_EMPLOYEE_ID)
+        if len(records) >= threshold
+    ]

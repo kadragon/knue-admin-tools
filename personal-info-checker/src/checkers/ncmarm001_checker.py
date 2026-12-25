@@ -15,7 +15,7 @@ import pandas as pd
 from .. import config as cfg
 from ..display import print_checker_header, print_info
 from ..results import CheckerResult
-from ..utils import CheckSpec, load_source, run_pipeline, save_merged_excel
+from ..utils import CheckSpec, load_source, run_pipeline
 
 
 def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
@@ -27,14 +27,9 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
         cfg.NCMARM001_REPORT_BASE,
         cfg.COL_REGISTRANT_ID,
     )
-    save_merged_excel(df, save_dir, cfg.NCMARM001_REPORT_BASE, prev_month)
-
-    allowlist = _load_allowlist()
-    print_info(f"승인된 ID 수: {len(allowlist)}건")
-
     checks = [
         CheckSpec(
-            filter_fn=lambda d: _filter_unauthorized_grants(d, allowlist),
+            filter_fn=_find_unauthorized_grants,
             suffix=cfg.NCMARM001_UNAUTHORIZED_GRANT_SUFFIX,
             description="승인 없는 권한 상승",
         )
@@ -45,6 +40,12 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
 def _load_allowlist() -> frozenset[str]:
     raw = os.getenv("NCMARM001_AUTHORIZED_IDS", "")
     return frozenset(tok.strip() for tok in raw.split(",") if tok.strip())
+
+
+def _find_unauthorized_grants(df: pd.DataFrame) -> pd.DataFrame:
+    allowlist = _load_allowlist()
+    print_info(f"승인된 ID 수: {len(allowlist)}건")
+    return _filter_unauthorized_grants(df, allowlist)
 
 
 def _filter_unauthorized_grants(

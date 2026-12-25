@@ -381,8 +381,8 @@ class TestLoadAndSaveSource:
         save_dir = os.path.join(temp_dir, "save")
 
         with pytest.raises(utils.SourceError, match="병합 파일을 저장하지 못했습니다"):
-            utils.save_merged_excel(
-                sample_personal_access_df, save_dir, "report", "202309"
+            utils.run_pipeline(
+                sample_personal_access_df, [], "report", save_dir, "202309"
             )
 
         assert not os.listdir(save_dir)
@@ -394,15 +394,16 @@ class TestSaveFailureReason:
 
     def test_merged_workbook(self, temp_dir):
         with pytest.raises(utils.SourceError) as error:
-            utils.save_merged_excel(self.FRAME, temp_dir, "report", "202309")
+            utils.run_pipeline(self.FRAME, [], "report", temp_dir, "202309")
 
         assert "IllegalCharacterError" in error.value.reason
         assert "가나다" not in error.value.reason
 
     def test_finding_workbook(self, temp_dir, capsys):
-        checks = [utils.CheckSpec(lambda df: df, "suffix", "검사")]
+        checks = [utils.CheckSpec(lambda _: self.FRAME, "suffix", "검사")]
+        source = pd.DataFrame({"n": [1]})
 
-        result = utils.run_pipeline(self.FRAME, checks, "report", temp_dir, "202309")
+        result = utils.run_pipeline(source, checks, "report", temp_dir, "202309")
 
         (entry,) = result.not_run
         assert "IllegalCharacterError" in entry
@@ -415,8 +416,8 @@ class TestSaveFailureReason:
         )
 
         with pytest.raises(utils.SourceError) as error:
-            utils.save_merged_excel(
-                pd.DataFrame({"n": [1]}), temp_dir, "report", "202309"
+            utils.run_pipeline(
+                pd.DataFrame({"n": [1]}), [], "report", temp_dir, "202309"
             )
 
         assert "Permission denied" in error.value.reason
@@ -473,39 +474,65 @@ class TestFilterByTimeConditions:
         assert "Input DataFrame cannot be None" in str(exc_info.value)
 
 
-class TestRunAndSaveCheck:
-    def test_run_and_save_check_with_results(
-        self, temp_dir, sample_personal_access_df, mocker
-    ):
-        mocker.patch("src.utils.print_result")
-        mocker.patch("src.utils.save_excel_with_autofit")
+class TestRunPipeline:
+    FRAME = pd.DataFrame({"n": [1, 2, 3]})
 
-        def dummy_check(df):
-            return df.head(1)
+    def test_writes_the_source_and_every_finding(self, temp_dir, capsys):
+        checks = [
+            utils.CheckSpec(lambda df: df.head(1), "one", "한 표"),
+            utils.CheckSpec(lambda df: df.head(0), "none", "빈 표"),
+            utils.CheckSpec(lambda df: [("a", df), ("b", df)], "many", "여러 표"),
+            utils.CheckSpec(lambda _: [], "nobody", "빈 목록"),
+        ]
+        save_dir = os.path.join(temp_dir, "new")
 
-        path = os.path.join(temp_dir, "test.xlsx")
-        utils.run_and_save_check(sample_personal_access_df, dummy_check, path, "test")
+        result = utils.run_pipeline(self.FRAME, checks, "base", save_dir, "202309")
 
-    def test_run_and_save_check_no_results(
-        self, temp_dir, sample_personal_access_df, mocker
-    ):
-        mocker.patch("src.utils.print_result")
+        assert result.record_count == 3
+        assert result.not_run == []
+        assert result.outcomes == {
+            ("base", "one"): True,
+            ("base", "none"): False,
+            ("base", "many"): True,
+            ("base", "nobody"): False,
+        }
+        rows = {
+            name: {
+                sheet: len(df)
+                for sheet, df in pd.read_excel(
+                    os.path.join(save_dir, name), engine="openpyxl", sheet_name=None
+                ).items()
+            }
+            for name in os.listdir(save_dir)
+        }
+        assert rows == {
+            "base_202309.xlsx": {"Sheet1": 3},
+            "base(one)_202309.xlsx": {"Sheet1": 1},
+            "base(many)_202309.xlsx": {"a": 3, "b": 3},
+        }
+        assert [line.strip() for line in capsys.readouterr().out.splitlines()] == [
+            "▶ base 원본 데이터: 3건",
+            "▶ 모든 파일을 합쳐 'base_202309.xlsx'(으)로 저장했습니다.",
+            "[검출] 한 표 -> 저장 파일: base(one)_202309.xlsx",
+            "[양호] 빈 표",
+            "[검출] 여러 표 (2명) -> 저장 파일: base(many)_202309.xlsx",
+            "[양호] 빈 목록",
+        ]
 
-        def dummy_check(df):
-            return pd.DataFrame()
+    def test_no_check_runs_without_the_source_workbook(self, temp_dir, mocker):
+        mocker.patch("src.utils._write_workbook", side_effect=OSError("disk full"))
+        check = mocker.Mock()
 
-        path = os.path.join(temp_dir, "test.xlsx")
-        utils.run_and_save_check(sample_personal_access_df, dummy_check, path, "test")
+        with pytest.raises(utils.SourceError):
+            utils.run_pipeline(
+                self.FRAME,
+                [utils.CheckSpec(check, "suffix", "검사")],
+                "base",
+                temp_dir,
+                "202309",
+            )
 
-
-def test_save_merged_excel_reports_saved_file(tmp_path, sample_login_df, mocker):
-    info = mocker.patch("src.utils.print_info")
-    path = utils.save_merged_excel(sample_login_df, str(tmp_path), "login", "202603")
-    assert path == str(tmp_path / "login_202603.xlsx")
-    pd.testing.assert_frame_equal(
-        pd.read_excel(path, engine="openpyxl"), sample_login_df, check_dtype=False
-    )
-    info.assert_called_with("모든 파일을 합쳐 'login_202603.xlsx'(으)로 저장했습니다.")
+        check.assert_not_called()
 
 
 @pytest.mark.parametrize(

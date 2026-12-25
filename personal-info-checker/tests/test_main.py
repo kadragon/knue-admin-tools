@@ -355,8 +355,8 @@ class TestHwpxIntegration:
 
         mock_generate.assert_not_called()
 
-    def test_hwpx_output_path_and_date_formatting(self, mocker, tmp_path):
-        """Verify output path, inspection_date, and target_month_label."""
+    def test_hwpx_output_path_and_month(self, mocker, tmp_path):
+        """Verify output path, inspected month, and log count."""
         download_dir = str(tmp_path / "download")
         save_dir = str(tmp_path / "save")
         os.makedirs(download_dir)
@@ -383,9 +383,7 @@ class TestHwpxIntegration:
         output_path = args[1].get("output_path") or args[0][1]
         assert output_path.startswith(save_dir)
         assert output_path.endswith(".hwpx")
-        # target_month_label
-        target_label = args[1].get("target_month_label") or args[0][4]
-        assert target_label == "(2026년 3월) "
+        assert args[1]["prev_month"] == "202603"
         # log_count
         log_count = args[1].get("log_count") or args[0][3]
         assert log_count == 5000

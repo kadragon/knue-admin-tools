@@ -136,12 +136,6 @@ def _run_inspection(
     # Generate HWPX report if template exists
     template_path = _find_hwpx_template(download_dir)
     if template_path is not None:
-        year = int(prev_month_str[:4])
-        month = int(prev_month_str[4:])
-        target_month_label = f"({year}년 {month}월) "
-        today = datetime.today()
-        inspection_date = f"{today.year}. {today.month}. {today.day}."
-
         output_path = os.path.join(
             reports_save_dir,
             f"{cfg.HWPX_REPORT_BASE}_{prev_month_str}.hwpx",
@@ -150,9 +144,9 @@ def _run_inspection(
             generate_hwpx_report(
                 template_path=template_path,
                 output_path=output_path,
-                inspection_date=inspection_date,
+                inspection_date=datetime.today(),
                 log_count=result.record_count,
-                target_month_label=target_month_label,
+                prev_month=prev_month_str,
                 outcomes=result.outcomes,
             )
             print_info(f"HWPX 점검 대장 생성: {os.path.basename(output_path)}")

@@ -423,31 +423,46 @@ class TestEstimateIpSwitchReason:
         assert cfg.REASON_FAST_SWITCH_SUFFIX not in reason
 
 
-class TestIsPrivateIpOctets:
-    def test_10_range_is_private(self):
-        assert lc._is_private_ip_octets(["10", "0", "0", "1"]) is True
-        assert lc._is_private_ip_octets(["10", "255", "255", "255"]) is True
+class TestParseIp:
+    @pytest.mark.parametrize(
+        ("recorded", "address"),
+        [
+            ("192.168.1.10", "192.168.1.10"),
+            (" 192.168.001.010 ", "192.168.1.10"),
+            ("::FFFF:192.168.1.10", "192.168.1.10"),
+            ("255.255.255.255", "255.255.255.255"),
+        ],
+    )
+    def test_ipv4(self, recorded, address):
+        assert str(lc._parse_ip(recorded)) == address
 
-    def test_172_range_is_private_with_boundaries(self):
-        assert lc._is_private_ip_octets(["172", "16", "0", "1"]) is True
-        assert lc._is_private_ip_octets(["172", "31", "255", "255"]) is True
-        # Boundaries: 172.15 and 172.32 are NOT private
-        assert lc._is_private_ip_octets(["172", "15", "0", "1"]) is False
-        assert lc._is_private_ip_octets(["172", "32", "0", "1"]) is False
+    @pytest.mark.parametrize(
+        "recorded",
+        ["", "malformed", "10.1", "1.2.3.4.5", "256.1.1.1", "fe80::1", None, 10.1],
+    )
+    def test_anything_else(self, recorded):
+        assert lc._parse_ip(recorded) is None
 
-    def test_192_168_range_is_private(self):
-        assert lc._is_private_ip_octets(["192", "168", "0", "1"]) is True
-        assert lc._is_private_ip_octets(["192", "168", "255", "255"]) is True
-        assert lc._is_private_ip_octets(["192", "169", "0", "1"]) is False
 
-    def test_public_ip_returns_false(self):
-        assert lc._is_private_ip_octets(["8", "8", "8", "8"]) is False
-        assert lc._is_private_ip_octets(["203", "0", "113", "1"]) is False
-        assert lc._is_private_ip_octets(["1", "1", "1", "1"]) is False
-
-    def test_malformed_input_returns_false(self):
-        assert lc._is_private_ip_octets(["malformed"]) is False
-        assert lc._is_private_ip_octets([]) is False
+@pytest.mark.parametrize(
+    ("address", "private"),
+    [
+        ("10.0.0.1", True),
+        ("10.255.255.255", True),
+        ("172.15.255.255", False),
+        ("172.16.0.1", True),
+        ("172.31.255.255", True),
+        ("172.32.0.1", False),
+        ("192.168.0.1", True),
+        ("192.168.255.255", True),
+        ("192.169.0.1", False),
+        ("8.8.8.8", False),
+        ("127.0.0.1", False),
+        ("203.0.113.1", False),
+    ],
+)
+def test_only_rfc1918_is_private(address, private):
+    assert lc._is_private(lc._parse_ip(address)) is private
 
 
 class TestCalculateRiskLevel:

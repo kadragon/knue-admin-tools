@@ -363,24 +363,22 @@ def clear_source_cache() -> None:
     _SOURCE_CACHE.clear()
 
 
-def save_merged_excel(
+def _save_merged_excel(
     df: pd.DataFrame, save_dir: str, report_base: str, prev_month: str
-) -> str:
-    """Write the monthly source workbook and return its path.
+) -> None:
+    """Write the monthly source workbook.
 
     Raises:
         SourceError: If the workbook cannot be written.
     """
     print_info(f"{report_base} 원본 데이터: {len(df)}건")
     filename = f"{report_base}_{prev_month}.xlsx"
-    path = os.path.join(save_dir, filename)
     try:
         os.makedirs(save_dir, exist_ok=True)
-        save_excel_with_autofit(df, path)
+        save_excel_with_autofit(df, os.path.join(save_dir, filename))
     except Exception as e:
         raise SourceError(report_base, f"병합 파일을 저장하지 못했습니다: {e}") from e
     print_info(f"모든 파일을 합쳐 '{filename}'(으)로 저장했습니다.")
-    return path
 
 
 def zip_files_by_prefix(target_dir: str, prefix_list: list[str]) -> None:
@@ -502,50 +500,36 @@ def rows_in_bursts(
     return df.loc[idx].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
 
 
-def run_and_save_check(
-    df: pd.DataFrame,
-    check_func: Callable[[pd.DataFrame], pd.DataFrame],
-    save_path: str,
-    result_description: str,
-) -> bool:
-    """
-    Runs the check function, saves the result to an Excel file if any, and
-    outputs a status message.
-
-    Parameters:
-        df (pd.DataFrame): The input DataFrame to perform the check on.
-        check_func (function): A function that takes a DataFrame and returns
-        a filtered DataFrame.
-        save_path (str): The path where the result Excel file will be saved.
-        result_description (str): The description to use in the output message
-        when results are found or not found.
-
-    Returns:
-        bool: True if the check detected anything.
-    """
-    filtered_df = check_func(df)
-    if not filtered_df.empty:
-        save_excel_with_autofit(filtered_df, save_path)
-        print_result(
-            is_detected=True,
-            description=result_description,
-            filename=os.path.basename(save_path),
-        )
-    else:
-        print_result(is_detected=False, description=result_description)
-    return not filtered_df.empty
-
-
-Filter = Callable[[pd.DataFrame], pd.DataFrame]
+# One frame, or a sheet name and a frame for each employee found.
+Findings = pd.DataFrame | list[tuple[str, pd.DataFrame]]
 
 
 @dataclass
 class CheckSpec:
-    """Typed specification for a single filter check in a checker pipeline."""
+    """One check of a checker: what it finds, and how the finding is named."""
 
-    filter_fn: Filter
+    filter_fn: Callable[[pd.DataFrame], Findings]
     suffix: str
     description: str
+
+
+def _run_and_save_check(df: pd.DataFrame, spec: CheckSpec, save_path: str) -> bool:
+    """Run one check, save and print what it found; True if it detected anything."""
+    found = spec.filter_fn(df)
+    description = spec.description
+    if len(found) == 0:
+        print_result(is_detected=False, description=description)
+        return False
+
+    save_excel_with_autofit(found, save_path)
+    if isinstance(found, list):
+        description = f"{description} ({len(found)}명)"
+    print_result(
+        is_detected=True,
+        description=description,
+        filename=os.path.basename(save_path),
+    )
+    return True
 
 
 def run_pipeline(
@@ -555,17 +539,22 @@ def run_pipeline(
     save_dir: str,
     prev_month: str,
 ) -> CheckerResult:
-    """Run each CheckSpec against df and save non-empty results to save_dir."""
+    """Write every workbook of one checker: the merged source, then the findings.
+
+    Each check runs against ``df`` and gets a workbook only when it finds something.
+    A check that fails is listed as not run and does not stop the others.
+
+    Raises:
+        SourceError: If the merged source cannot be written. No check runs then.
+    """
+    _save_merged_excel(df, save_dir, report_base, prev_month)
+
     result = CheckerResult(record_count=len(df))
     for spec in checks:
-        save_path = os.path.join(
-            save_dir, cfg.finding_filename(report_base, spec.suffix, prev_month)
-        )
+        filename = cfg.finding_filename(report_base, spec.suffix, prev_month)
         result.record(
             (report_base, spec.suffix),
             spec.description,
-            partial(
-                run_and_save_check, df, spec.filter_fn, save_path, spec.description
-            ),
+            partial(_run_and_save_check, df, spec, os.path.join(save_dir, filename)),
         )
     return result

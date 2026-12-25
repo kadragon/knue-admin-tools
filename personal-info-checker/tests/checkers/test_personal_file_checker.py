@@ -52,119 +52,42 @@ class TestFilterByJobMasterExcludeDetailId:
             pfc._filter_by_job_master_exclude_detail_id(df)
 
 
-class TestExtractAndSaveByJob:
-    def test_extract_and_save_by_job_above_threshold(
-        self, temp_dir, sample_personal_access_df, mocker
-    ):
-        mock_print_result = mocker.patch(
-            "src.checkers.personal_file_checker.print_result"
+class TestSplitBulkUsers:
+    def _records(self, **counts):
+        return pd.DataFrame(
+            [
+                {
+                    cfg.COL_EMPLOYEE_ID: employee_id,
+                    cfg.COL_EMPLOYEE_NAME: f"이름{employee_id}",
+                    cfg.COL_JOB_PERFORMANCE: job,
+                }
+                for job in ("저장", "조회")
+                for employee_id, count in counts.items()
+                for _ in range(count)
+            ]
         )
 
-        df = sample_personal_access_df.copy()
-        # Add more rows to exceed threshold
-        for _ in range(1000):
-            new_row = df.iloc[0].copy()
-            new_row["교직원ID"] = "emp1"
-            new_row["수행업무"] = "조회"
-            df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
+    def test_returns_only_the_job_records_of_users_at_the_threshold(self):
+        df = self._records(emp2=3, emp1=4, emp3=2)
 
-        save_path = os.path.join(temp_dir, "test.xlsx")
-        pfc._extract_and_save_by_job(df, save_path, "조회", 100, "수행업무")
+        found = pfc._split_bulk_users(df, "저장", 3)
 
-        # Verify file was created
-        assert os.path.exists(save_path)
-        # Verify print_result was called with detection
-        mock_print_result.assert_called_once()
-        assert mock_print_result.call_args[1]["is_detected"] is True
+        assert [name for name, _ in found] == ["emp1_이름emp1", "emp2_이름emp2"]
+        assert [len(records) for _, records in found] == [4, 3]
+        for _, records in found:
+            assert set(records[cfg.COL_JOB_PERFORMANCE]) == {"저장"}
 
-    def test_extract_and_save_by_job_below_threshold(
-        self, temp_dir, sample_personal_access_df, mocker
-    ):
-        mock_print_result = mocker.patch(
-            "src.checkers.personal_file_checker.print_result"
-        )
+    def test_below_threshold(self):
+        assert pfc._split_bulk_users(self._records(emp1=4), "조회", 5) == []
 
-        df = sample_personal_access_df.copy()
-        save_path = os.path.join(temp_dir, "test.xlsx")
-        pfc._extract_and_save_by_job(df, save_path, "조회", 1000, "수행업무")
+    @pytest.mark.parametrize(
+        "column", [cfg.COL_EMPLOYEE_ID, cfg.COL_EMPLOYEE_NAME, cfg.COL_JOB_PERFORMANCE]
+    )
+    def test_missing_column(self, column):
+        df = self._records(emp1=1).drop(columns=[column])
 
-        # Verify file was NOT created
-        assert not os.path.exists(save_path)
-        # Verify print_result was called with no detection
-        mock_print_result.assert_called_once_with(
-            is_detected=False, description="조회 1000건 이상"
-        )
-
-    def test_extract_and_save_by_job_missing_columns(self, sample_personal_access_df):
-        df = sample_personal_access_df.drop(columns=["교직원ID"])
-
-        with pytest.raises(ValueError):
-            pfc._extract_and_save_by_job(df, "path", "조회", 100, "수행업무")
-
-    def test_extract_and_save_by_job_writes_only_job_specific_rows(
-        self, temp_dir, sample_personal_access_df, mocker
-    ):
-        mocker.patch("src.checkers.personal_file_checker.print_result")
-
-        df = sample_personal_access_df.copy()
-        base_row = df.iloc[0].copy()
-        base_row["교직원ID"] = "emp1"
-        base_row["성명"] = "홍길동"
-
-        save_rows = [dict(base_row, **{"수행업무": "저장"}) for _ in range(100)]
-        view_rows = [dict(base_row, **{"수행업무": "조회"}) for _ in range(50)]
-        df = pd.DataFrame(save_rows + view_rows)
-
-        save_path = os.path.join(temp_dir, "test.xlsx")
-        pfc._extract_and_save_by_job(df, save_path, "저장", 100, "수행업무")
-
-        assert os.path.exists(save_path)
-        wb = openpyxl.load_workbook(save_path)
-        ws = wb.worksheets[0]
-        headers = [cell.value for cell in ws[1]]
-        job_col_idx = headers.index("수행업무")
-        job_values = [row[job_col_idx].value for row in ws.iter_rows(min_row=2)]
-        wb.close()
-
-        assert all(v == "저장" for v in job_values), "시트에 '저장' 외 행이 포함됨"
-        assert len(job_values) == 100
-
-    def test_extract_and_save_by_job_long_sheet_name(
-        self, temp_dir, sample_personal_access_df, mocker
-    ):
-        """Test _extract_and_save_by_job with very long employee name (line 236)."""
-        mocker.patch("src.checkers.personal_file_checker.print_result")
-
-        df = sample_personal_access_df.copy()
-        # Create a very long name that will exceed SHEET_NAME_MAX_CHARS (31)
-        very_long_name = "매우긴이름을가진직원입니다정말로긴이름"
-        df.loc[0, "성명"] = very_long_name
-        df.loc[0, "교직원ID"] = "employee123456"
-
-        # Add more rows to exceed threshold
-        for _ in range(1000):
-            new_row = df.iloc[0].copy()
-            df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
-
-        save_path = os.path.join(temp_dir, "test.xlsx")
-        pfc._extract_and_save_by_job(df, save_path, "조회", 100, "수행업무")
-
-        # Verify file was created
-        assert os.path.exists(save_path)
-
-        # Verify sheet name was truncated
-        # Read the Excel file and check sheet names
-        wb = openpyxl.load_workbook(save_path)
-        sheet_names = wb.sheetnames
-
-        # At least one sheet should exist
-        assert len(sheet_names) > 0
-
-        # Check that all sheet names are within the max length
-        for sheet_name in sheet_names:
-            assert len(sheet_name) <= cfg.SHEET_NAME_MAX_CHARS
-
-        wb.close()
+        with pytest.raises(ValueError, match=column):
+            pfc._split_bulk_users(df, "조회", 1)
 
 
 class TestRunCheck:
@@ -219,12 +142,54 @@ class TestRunCheck:
             ]
         )
 
+    def test_bulk_report_holds_one_sheet_per_user(self, temp_dir, mocker, capsys):
+        df = self._bulk_views("가", "나")
+        saves = df.assign(**{cfg.COL_JOB_PERFORMANCE: "저장"})
+        mocker.patch(
+            "src.checkers.personal_file_checker.load_source",
+            return_value=pd.concat([df, saves, saves], ignore_index=True),
+        )
+        mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
+
+        result = pfc.run_check("download_dir", temp_dir, "202309")
+
+        assert result.not_run == []
+        views = cfg.finding_filename(
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+            "202309",
+        )
+        sheets = pd.read_excel(
+            os.path.join(temp_dir, views), engine="openpyxl", sheet_name=None
+        )
+        assert list(sheets) == ["E1_가", "E2_나"]
+        for name, rows in sheets.items():
+            assert rows[cfg.COL_EMPLOYEE_ID].tolist() == [name[:2]] * 2
+            assert rows[cfg.COL_JOB_PERFORMANCE].tolist() == ["조회"] * 2
+        out = " ".join(capsys.readouterr().out.split())
+        assert f"[검출] 조회 2건 이상 (2명) -> 저장 파일: {views}" in out
+        assert "[양호] 저장 100건 이상" in out
+
+    def test_bulk_checks_without_a_name_column_do_not_run(self, temp_dir, mocker):
+        df = self._bulk_views("가").drop(columns=[cfg.COL_EMPLOYEE_NAME])
+        mocker.patch("src.checkers.personal_file_checker.load_source", return_value=df)
+
+        result = pfc.run_check("download_dir", temp_dir, "202309")
+
+        reason = (
+            f"'{cfg.COL_EMPLOYEE_NAME}' 컬럼을 찾을 수 없어 작업을 추출할 수 없습니다."
+        )
+        assert result.not_run == [
+            f"조회 1000건 이상: {reason}",
+            f"저장 100건 이상: {reason}",
+        ]
+
     def test_failed_bulk_write_leaves_no_workbook(self, temp_dir, mocker):
         # openpyxl rejects control characters in a cell, here on the second sheet.
         df = self._bulk_views("가", "나")
         df.loc[df.index[-1], cfg.COL_DETAIL_CONTENT] = "\x01"
         mocker.patch("src.checkers.personal_file_checker.load_source", return_value=df)
-        mocker.patch("src.checkers.personal_file_checker.save_merged_excel")
+        mocker.patch("src.utils._save_merged_excel")
         mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
 
         result = pfc.run_check("download_dir", temp_dir, "202309")
@@ -234,10 +199,10 @@ class TestRunCheck:
         assert len(result.not_run) == 1
         assert os.listdir(temp_dir) == []
 
-    def test_forbidden_sheet_characters_are_replaced(self, temp_dir, mocker):
+    def test_sheet_names_are_made_valid(self, temp_dir, mocker):
         mocker.patch(
             "src.checkers.personal_file_checker.load_source",
-            return_value=self._bulk_views("가", "나/[다]:*?\\'"),
+            return_value=self._bulk_views("가", "나/[다]:*?\\'", "긴" * 40),
         )
         mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
 
@@ -253,8 +218,8 @@ class TestRunCheck:
             ),
         )
         wb = openpyxl.load_workbook(path)
-        assert wb.sheetnames == ["E1_가", "E2_나__다______"]
-        assert [ws.max_row for ws in wb.worksheets] == [3, 3]
+        assert wb.sheetnames == ["E1_가", "E2_나__다______", "E3_" + "긴" * 28]
+        assert [ws.max_row for ws in wb.worksheets] == [3, 3, 3]
         assert {ws["A1"].font.name for ws in wb.worksheets} == {"Pretendard"}
         wb.close()
 

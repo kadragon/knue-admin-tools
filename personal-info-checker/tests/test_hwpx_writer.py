@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -12,6 +13,7 @@ import pytest
 from src import config as cfg
 from src import main
 from src.hwpx_writer import generate_hwpx_report
+from src.results import CheckerResult
 from src.utils import CheckSpec, run_pipeline
 
 # Template default values (must match _TEMPLATE_* constants in hwpx_writer.py)
@@ -120,9 +122,9 @@ def _generate(tmp_path, tpl_path, **kwargs):
     defaults = {
         "template_path": tpl_path,
         "output_path": str(tmp_path / "output.hwpx"),
-        "inspection_date": "2026. 5. 1.",
+        "inspection_date": date(2026, 5, 1),
         "log_count": 200000,
-        "target_month_label": "(2026년 4월) ",
+        "prev_month": "202604",
         "outcomes": _outcomes(),
     }
     defaults.update(kwargs)
@@ -135,7 +137,7 @@ def _generate(tmp_path, tpl_path, **kwargs):
 
 class TestTextReplacement:
     def test_date_replacement(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, inspection_date="2026. 5. 1.")
+        xml = _generate(tmp_path, template_path, inspection_date=date(2026, 5, 1))
         assert "2026. 5. 1." in xml
         assert "2026. 4. 1." not in xml
 
@@ -145,7 +147,7 @@ class TestTextReplacement:
         assert "123,456" not in xml
 
     def test_month_label_replacement(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, target_month_label="(2026년 4월) ")
+        xml = _generate(tmp_path, template_path, prev_month="202604")
         assert "(2026년 4월) " in xml
         assert "(2026년 3월) " not in xml
 
@@ -258,9 +260,9 @@ class TestOutputValidity:
         generate_hwpx_report(
             template_path=template_path,
             output_path=output,
-            inspection_date="2026. 5. 1.",
+            inspection_date=date(2026, 5, 1),
             log_count=200000,
-            target_month_label="(2026년 4월) ",
+            prev_month="202604",
             outcomes=_outcomes(),
         )
         assert zipfile.is_zipfile(output)
@@ -317,6 +319,23 @@ def test_rerun_isolates_excel_zip_and_hwpx(tmp_path, template_path, mocker):
         assert second.namelist() == [f"{cfg.LOGIN_CHECK_REPORT_BASE}_202603.xlsx"]
     assert _find_normal_abnormal(_read_section_xml(rerun / report))[5] == NORMAL
     assert all(f.read_bytes() == data for f, data in originals.items())
+
+
+def test_ledger_shows_the_inspection_date_and_month(tmp_path, template_path, mocker):
+    output = tmp_path / "reports"
+    output.mkdir()
+    Path(template_path).rename(tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx")
+    mocker.patch.object(main, "datetime").today.return_value = datetime(2026, 11, 5, 9)
+    mocker.patch.object(
+        main, "discover_and_run_checkers", return_value=CheckerResult(1234567)
+    )
+
+    main._run_inspection(str(tmp_path), str(output), "202610")
+
+    xml = _read_section_xml(output / f"{cfg.HWPX_REPORT_BASE}_202610.hwpx")
+    assert "<p>점검일: 2026. 11. 5.</p>" in xml
+    assert "<p>건수: 1,234,567</p>" in xml
+    assert "<p>대상월: (2026년 10월) </p>" in xml
 
 
 BLANK = "□정상 / □ 비정상"
