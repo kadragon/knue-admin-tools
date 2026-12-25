@@ -28,9 +28,8 @@ LOGIN_IP_FAST_SWITCH_MINUTES = 5
 COL_ESTIMATED_REASON = "사유추정"
 REASON_SAME_SUBNET = "동일 네트워크 내 PC 변경"
 REASON_CAMPUS_MOVE = "캠퍼스 내 이동 추정"
-REASON_EXTERNAL_NETWORK = "외부 네트워크 접속 포함"
 REASON_FAST_SWITCH_SUFFIX = "(빠른 전환)"
-# Refined reason strings (replaces REASON_EXTERNAL_NETWORK for different /16 cases)
+# Reasons for addresses in different /16 networks
 REASON_PRIVATE_CROSS_SUBNET = "사설 네트워크 간 이동"
 REASON_PRIVATE_PUBLIC_MIX = "사설/공인 네트워크 혼용"
 REASON_PUBLIC_CROSS_NETWORK = "공인 네트워크 간 전환"

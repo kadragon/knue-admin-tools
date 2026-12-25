@@ -160,7 +160,8 @@ def _estimate_ip_switch_reason(df: pd.DataFrame) -> pd.DataFrame:
     (gap > LOGIN_IP_SWITCH_WINDOW_HOURS), then classifies each cluster:
     - All IPs in same /24 → same network PC change
     - All IPs in same /16 but different /24 → campus move
-    - Different /16 → external network access
+    - Different /16 → private cross-subnet, private/public mix, or public
+      cross-network, by whether the addresses are private
 
     Appends a fast-switch suffix if any consecutive different-IP logins
     occur within LOGIN_IP_FAST_SWITCH_MINUTES minutes.
