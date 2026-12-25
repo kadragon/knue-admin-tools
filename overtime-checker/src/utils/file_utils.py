@@ -4,7 +4,6 @@ Contains utility functions for file system operations like finding, copying, and
 import os
 import shutil
 import stat
-from typing import Tuple
 
 import pandas as pd
 
@@ -15,6 +14,12 @@ OVERTIME_APPROVAL_FILE_START = "초과근무승인(서무용)_"
 OVERTIME_MONTHLY_AGGREGATE_FILE_START = "초과근무월집계_"
 TARGET_OVERTIME_APPROVAL_FILENAME = "초과근무내역("
 TARGET_OVERTIME_MONTHLY_AGGREGATE_FILENAME = "초과근무월집계("
+
+# File type -> start of the downloaded name, start of the copy's name
+SOURCE_FILES = {
+    "초과근무승인": (OVERTIME_APPROVAL_FILE_START, TARGET_OVERTIME_APPROVAL_FILENAME),
+    "초과근무월집계": (OVERTIME_MONTHLY_AGGREGATE_FILE_START, TARGET_OVERTIME_MONTHLY_AGGREGATE_FILENAME),
+}
 
 
 def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> str:
@@ -28,28 +33,15 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
     run is replaced.
 
     Args:
-        file_type (str): The type of file to find. Expected values are
-            "초과근무승인" (overtime approval) or "초과근무월집계" (monthly
-            overtime aggregate).
+        file_type (str): A key of SOURCE_FILES.
         download_dir (str): Directory where downloaded Excel files are located.
         work_dir (str): Directory where processed files will be saved.
+
+    Raises:
+        FileNotFoundError: If there is no download of this month.
     """
-    if not download_dir:
-        raise ValueError("A download directory must be provided.")
-    if not work_dir:
-        raise ValueError("A work directory must be provided.")
-
     now_month, prev_month = get_current_and_previous_month()
-
-    file_info: Tuple[str, str] = {
-        "초과근무승인": (OVERTIME_APPROVAL_FILE_START, TARGET_OVERTIME_APPROVAL_FILENAME),
-        "초과근무월집계": (OVERTIME_MONTHLY_AGGREGATE_FILE_START, TARGET_OVERTIME_MONTHLY_AGGREGATE_FILENAME)
-    }.get(file_type, ("", ""))
-
-    if not file_info[0]:
-        raise ValueError(f"Invalid file_name: {file_type}")
-
-    file_start, target_filename = file_info
+    file_start, target_filename = SOURCE_FILES[file_type]
     work_dir = os.path.join(work_dir, prev_month)
     os.makedirs(work_dir, exist_ok=True)
 
@@ -67,10 +59,6 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
         shutil.copyfile(max(downloads, key=os.path.getmtime), save_path)
         return save_path
 
-    # The original code returns an Exception object, which is unconventional.
-    # Typically, one would raise FileNotFoundError or return None.
-    # For now, maintaining original behavior. A custom exception class would be better.
-    # Consider changing this to: raise FileNotFoundError(f"No {file_type} file found for month {now_month}")
     raise FileNotFoundError(f"No {file_type} file found for {now_month}")
 
 

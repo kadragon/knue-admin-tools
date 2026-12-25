@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+import app
 from utils.date_utils import get_current_and_previous_month
 from utils.file_utils import find_target_excel_file
 
@@ -70,3 +71,37 @@ def test_newer_file_that_is_not_xls_is_ignored(folders):
     _download(download, "b.xls.crdownload", 2000)
 
     assert _processed(download, work) == "a.xls"
+
+
+@pytest.mark.parametrize(
+    ("file_type", "downloaded", "copied"),
+    [
+        ("초과근무승인", "초과근무승인(서무용)_", "초과근무내역("),
+        ("초과근무월집계", "초과근무월집계_", "초과근무월집계("),
+    ],
+)
+def test_copy_is_named_after_the_previous_month(folders, file_type, downloaded, copied):
+    download, work = folders
+    month, previous = get_current_and_previous_month()
+    (download / f"{downloaded}{month}01.xls").write_text("new")
+
+    copy = find_target_excel_file(file_type, str(download), str(work))
+
+    assert Path(copy) == work / previous / f"{copied}{previous}).xls"
+
+
+def test_missing_download_is_named_in_the_error(folders):
+    download, work = folders
+
+    with pytest.raises(FileNotFoundError, match="No 초과근무승인 file found"):
+        find_target_excel_file("초과근무승인", str(download), str(work))
+
+
+@pytest.mark.parametrize("blank", [app.DOWNLOAD_DIR_KEY, app.WORK_DIR_KEY])
+def test_both_folders_are_required(folders, capsys, blank):
+    download, work = folders
+    inputs = {app.DOWNLOAD_DIR_KEY: str(download), app.WORK_DIR_KEY: str(work)}
+
+    assert app.validate_inputs(inputs)
+    assert not app.validate_inputs(inputs | {blank: ""})
+    assert "필수 입력값" in capsys.readouterr().out
