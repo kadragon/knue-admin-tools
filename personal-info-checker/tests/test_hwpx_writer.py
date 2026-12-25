@@ -36,14 +36,17 @@ _SECTION0_XML = (
 )
 
 
+def _write_template(path: Path, xml: str) -> str:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("Contents/section0.xml", xml.encode("utf-8"))
+        zf.writestr("mimetype", b"application/hwpx+zip")
+    return str(path)
+
+
 @pytest.fixture()
 def template_path(tmp_path):
     """Create a minimal synthetic HWPX template (ZIP with Contents/section0.xml)."""
-    path = tmp_path / "template.hwpx"
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("Contents/section0.xml", _SECTION0_XML.encode("utf-8"))
-        zf.writestr("mimetype", b"application/hwpx+zip")
-    return str(path)
+    return _write_template(tmp_path / "template.hwpx", _SECTION0_XML)
 
 
 NORMAL = "☑정상 / □ 비정상"
@@ -281,6 +284,57 @@ class TestOutputValidity:
         with pytest.raises(OSError, match="full"):
             _generate(tmp_path, template_path, output_path=str(output))
         assert list(output.parent.iterdir()) == []
+
+
+# ── Template check ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        (_TEMPLATE_DATE, "2026. 5. 1.", "'2026. 4. 1.' 없음"),
+        (_TEMPLATE_LOG_COUNT, "200,000", "'123,456' 없음"),
+        (_TEMPLATE_MONTH_LABEL, "(2026년 4월) ", "'(2026년 3월) ' 없음"),
+        (
+            f"항목11: {_NORMAL_CHECKBOX}",
+            "항목11: ☑ 정상 / □ 비정상",
+            "정상/비정상 칸 18개(19개 필요)",
+        ),
+        (
+            "</body>",
+            f"<p>{_NORMAL_CHECKBOX}</p></body>",
+            "정상/비정상 칸 20개(19개 필요)",
+        ),
+        (f"다운1: {_MU_CHECKBOX}", "다운1: □유 / ☑ 무", "유/무 칸 3개(4개 필요)"),
+        ("</body>", f"<p>{_MU_CHECKBOX}</p></body>", "유/무 칸 5개(4개 필요)"),
+    ],
+)
+def test_unexpected_template_gives_an_error_and_no_ledger(tmp_path, old, new, problem):
+    xml = _SECTION0_XML.replace(old, new)
+    template = _write_template(tmp_path / "edited.hwpx", xml)
+    with pytest.raises(ValueError, match="'edited.hwpx'") as error:
+        _generate(tmp_path, template)
+    assert f": {problem}. " in str(error.value)
+    assert not (tmp_path / "output.hwpx").exists()
+
+
+def test_finished_ledger_is_not_used_as_the_template(
+    tmp_path, template_path, mocker, capsys
+):
+    output = tmp_path / "reports"
+    output.mkdir()
+    finished = tmp_path / f"{cfg.HWPX_REPORT_BASE}_202604.hwpx"
+    _generate(tmp_path, template_path, output_path=str(finished))
+    mocker.patch.object(
+        main, "discover_and_run_checkers", return_value=CheckerResult(300000)
+    )
+
+    main._run_inspection(str(tmp_path), str(output), "202605")
+
+    console = "".join(capsys.readouterr().out.split())
+    assert "HWPX점검대장생성중오류발생" in console
+    assert finished.name.replace(" ", "") in console
+    assert list(output.glob("*.hwpx")) == []
 
 
 def test_login_finding_reaches_hwpx_without_marking_download(tmp_path, template_path):
