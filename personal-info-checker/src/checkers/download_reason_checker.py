@@ -294,8 +294,9 @@ def _check_download_sayu(df: pd.DataFrame) -> pd.DataFrame:
     if cfg.COL_DOWNLOAD_REASON not in df.columns:
         raise ValueError(f"'{cfg.COL_DOWNLOAD_REASON}' 컬럼을 찾을 수 없습니다.")
 
-    filtered_df = df[df[cfg.COL_DOWNLOAD_REASON].apply(_is_suspicious_reason)]
-    return filtered_df.sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
+    # On an empty column apply() returns no booleans, and df[...] would pick columns.
+    suspicious = df[cfg.COL_DOWNLOAD_REASON].apply(_is_suspicious_reason).astype(bool)
+    return df[suspicious].sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
 
 
 def _filter_high_download_users(df: pd.DataFrame) -> pd.DataFrame:

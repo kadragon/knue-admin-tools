@@ -706,3 +706,14 @@ def test_blank_access_time_keeps_holiday_findings(temp_dir, mocker):
     )
     rows = pd.read_excel(os.path.join(temp_dir, finding), engine="openpyxl")
     assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["E1"]
+
+
+def test_export_without_rows_finds_nothing(write_source, sample_download_df):
+    directory = write_source(
+        cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX, sample_download_df.iloc[:0]
+    )
+
+    result = drc.run_check(directory, directory, "202309")
+
+    assert result.not_run == []
+    assert list(result.outcomes.values()) == [False] * 4
