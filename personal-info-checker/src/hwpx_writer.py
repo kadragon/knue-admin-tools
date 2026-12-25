@@ -108,6 +108,27 @@ _YU_MU_MAP: dict[int, Finding | None] = {
 }
 
 
+def _check_template(xml: str, filename: str) -> None:
+    """Raise ValueError unless the template has every text and box to replace."""
+    problems = [
+        f"'{text}' 없음"
+        for text in (_TEMPLATE_DATE, _TEMPLATE_LOG_COUNT, _TEMPLATE_MONTH)
+        if text not in xml
+    ]
+    for label, pattern, expected in (
+        ("정상/비정상", _RE_NORMAL_ABNORMAL, len(_NORMAL_ABNORMAL_MAP)),
+        ("유/무", _RE_YU_MU, len(_YU_MU_MAP)),
+    ):
+        count = len(pattern.findall(xml))
+        if count != expected:
+            problems.append(f"{label} 칸 {count}개({expected}개 필요)")
+    if problems:
+        raise ValueError(
+            f"'{filename}' 파일은 점검 대장 서식과 다릅니다: {', '.join(problems)}. "
+            "이미 작성된 대장이나 수정한 서식이 아닌 원본 서식을 사용해 주세요."
+        )
+
+
 def _replace_checkboxes(
     xml: str,
     pattern: re.Pattern[str],
@@ -157,6 +178,9 @@ def generate_hwpx_report(
         prev_month: Inspected month as YYYYMM.
         outcomes: Completed checks and whether each detected anything. Boxes of
             checks missing from it are left blank.
+
+    Raises:
+        ValueError: The template lacks a sample value or has other box counts.
     """
     # Step 1: Read the template
     with zipfile.ZipFile(template_path, "r") as zin:
@@ -164,6 +188,8 @@ def generate_hwpx_report(
         all_names = zin.namelist()
         section = "Contents/section0.xml"
         other_files = {name: zin.read(name) for name in all_names if name != section}
+
+    _check_template(xml, os.path.basename(template_path))
 
     # Step 2: Text replacements
     xml = xml.replace(_TEMPLATE_DATE, _date_text(inspection_date))
