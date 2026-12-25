@@ -281,10 +281,12 @@ def test_login_finding_reaches_hwpx_without_marking_download(tmp_path, template_
     assert _find_yu_mu(xml) == [MU_NOT_DETECTED] * 4
 
 
-def test_rerun_isolates_excel_zip_and_hwpx(tmp_path, template_path, mocker):
+def test_rerun_isolates_excel_zip_and_hwpx(
+    tmp_path, template_path, mocker, monkeypatch
+):
     output = tmp_path / "reports"
-    mocker.patch.object(main, "download_dir", str(tmp_path))
-    mocker.patch.object(main, "base_save_dir", str(output))
+    monkeypatch.setenv("DOWNLOAD_DIR", str(tmp_path))
+    monkeypatch.setenv("SAVE_DIR", str(output))
     mocker.patch.object(main, "get_prev_month_yyyymm", return_value="202603")
     mocker.patch("src.utils.datetime").today.return_value = pd.Timestamp("2026-04-01")
     Path(template_path).rename(tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx")
