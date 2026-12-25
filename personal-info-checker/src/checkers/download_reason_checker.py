@@ -6,8 +6,8 @@ It analyzes personal data download logs and flags suspicious activities such as:
 - Users downloading data at abnormally high frequency within a short time.
 - Downloads outside standard business hours or on holidays/weekends.
 
-The main function `sayu_checker` ("Reason Checker") performs these checks and
-saves the filtered results to separate Excel files.
+`run_check` performs these checks and saves the filtered results to separate
+Excel files.
 """
 
 import re
@@ -36,62 +36,27 @@ _LATIN_VOWEL_MIN_RATIO = 0.2
 _LATIN_MIN_LENGTH = 8
 
 
-def _unique_char_count_below_5(text_input: Any) -> bool:
-    """
-    Checks if the number of unique characters in the given string is 5 or fewer.
-    This is used to identify potentially suspicious or insufficiently explained
-    download reasons.
-
-    Parameters:
-        text_input: The string to check. Typically the download reason.
-
-    Returns:
-        bool: True if the number of unique characters is 5 or fewer, False otherwise.
-              Returns False if the input is NaN (Not a Number).
-    """
-    if pd.isna(text_input):
-        return False
-    return len(set(str(text_input))) <= 5
+def _unique_char_count_below_5(text: str) -> bool:
+    """Check whether the text has 5 or fewer unique characters."""
+    return len(set(text)) <= 5
 
 
-def _has_korean_jamo(text_input: Any) -> bool:
-    """
-    Checks if the text contains independent Korean jamo (U+3131–U+3163).
+def _has_korean_jamo(text: str) -> bool:
+    """Check whether the text contains independent Korean jamo (U+3131–U+3163).
 
     Normal Korean text uses complete syllable blocks (가-힣). Independent jamo
     indicate keyboard mashing or invalid input.
-
-    Parameters:
-        text_input: The string to check.
-
-    Returns:
-        bool: True if independent jamo are found, False otherwise.
-              Returns False if the input is NaN.
     """
-    if pd.isna(text_input):
-        return False
-    return bool(_JAMO_PATTERN.search(str(text_input)))
+    return bool(_JAMO_PATTERN.search(text))
 
 
-def _is_latin_gibberish(text_input: Any) -> bool:
-    """
-    Checks if the text is likely Latin keyboard mashing (gibberish).
+def _is_latin_gibberish(text: str) -> bool:
+    """Check whether the text is likely Latin keyboard mashing (gibberish).
 
     Only applies when the text contains at least _LATIN_MIN_LENGTH Latin characters.
     Detects gibberish via vowel ratio below _LATIN_VOWEL_MIN_RATIO or a consonant
     cluster of 5 or more consecutive consonants.
-
-    Parameters:
-        text_input: The string to check.
-
-    Returns:
-        bool: True if the text appears to be Latin gibberish, False otherwise.
-              Returns False if the input is NaN or has fewer than _LATIN_MIN_LENGTH
-              Latin characters.
     """
-    if pd.isna(text_input):
-        return False
-    text = str(text_input)
     latin_chars = _LATIN_CHARS_PATTERN.findall(text)
     if len(latin_chars) < _LATIN_MIN_LENGTH:
         return False
@@ -102,25 +67,19 @@ def _is_latin_gibberish(text_input: Any) -> bool:
     return bool(_CONSONANT_CLUSTER_PATTERN.search(text))
 
 
-def _is_suspicious_reason(text_input: Any) -> bool:
+def _is_suspicious_reason(reason: Any) -> bool:
+    """Check whether a recorded download reason looks invalid.
+
+    A reason is suspicious when it has few unique characters, contains independent
+    Korean jamo, or looks like Latin keyboard mashing. A blank cell is not.
     """
-    Master function combining all suspicious download reason checks.
-
-    Returns True if any of the following conditions are met:
-    - Unique character count is 5 or fewer (_unique_char_count_below_5)
-    - Contains independent Korean jamo (_has_korean_jamo)
-    - Appears to be Latin keyboard mashing (_is_latin_gibberish)
-
-    Parameters:
-        text_input: The string to check.
-
-    Returns:
-        bool: True if the download reason is suspicious, False otherwise.
-    """
+    if pd.isna(reason):
+        return False
+    text = str(reason)
     return (
-        _unique_char_count_below_5(text_input)
-        or _has_korean_jamo(text_input)
-        or _is_latin_gibberish(text_input)
+        _unique_char_count_below_5(text)
+        or _has_korean_jamo(text)
+        or _is_latin_gibberish(text)
     )
 
 
@@ -315,8 +274,7 @@ def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResul
 
 def _check_download_sayu(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Filters records with suspicious download reasons (too short or simple).
-    Uses the `_unique_char_count_below_5` helper function for the check.
+    Filters records with suspicious download reasons, see `_is_suspicious_reason`.
 
     Parameters:
         df (pd.DataFrame): DataFrame containing download records. Expected columns:
@@ -336,8 +294,6 @@ def _check_download_sayu(df: pd.DataFrame) -> pd.DataFrame:
     if cfg.COL_DOWNLOAD_REASON not in df.columns:
         raise ValueError(f"'{cfg.COL_DOWNLOAD_REASON}' 컬럼을 찾을 수 없습니다.")
 
-    # 다운로드 사유의 고유 문자 수에 대한 필터를 적용합니다.
-    # 원본 주석: "5. 고유 문자 개수 5개 이하인 row 필터링"
     filtered_df = df[df[cfg.COL_DOWNLOAD_REASON].apply(_is_suspicious_reason)]
     return filtered_df.sort_values([cfg.COL_EMPLOYEE_ID, cfg.COL_ACCESS_TIME])
 

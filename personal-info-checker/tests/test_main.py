@@ -7,6 +7,9 @@ Trace: SPEC-test-coverage-improvement-1, TEST-main-1
 
 import os
 import pkgutil
+import shutil
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -236,10 +239,10 @@ class TestCheckerOrderConsistency:
 class TestMain:
     """Tests for main() function."""
 
-    def test_main_missing_save_dir(self, mocker):
+    def test_main_missing_save_dir(self, mocker, monkeypatch):
         """Test main() when SAVE_DIR environment variable is not set (lines 83-88)."""
-        mocker.patch("src.main.base_save_dir", None)
-        mocker.patch("src.main.download_dir", "/some/path")
+        monkeypatch.delenv("SAVE_DIR", raising=False)
+        monkeypatch.setenv("DOWNLOAD_DIR", "/some/path")
         mock_print_error = mocker.patch("src.main.print_error")
 
         main.main()
@@ -250,10 +253,10 @@ class TestMain:
         assert "SAVE_DIR" in call_args
         assert "환경 변수가 설정되지 않았습니다" in call_args
 
-    def test_main_missing_download_dir(self, mocker):
+    def test_main_missing_download_dir(self, mocker, monkeypatch):
         """Test main() when DOWNLOAD_DIR env var is not set (lines 89-94)."""
-        mocker.patch("src.main.base_save_dir", "/some/path")
-        mocker.patch("src.main.download_dir", None)
+        monkeypatch.setenv("SAVE_DIR", "/some/path")
+        monkeypatch.delenv("DOWNLOAD_DIR", raising=False)
         mock_print_error = mocker.patch("src.main.print_error")
 
         main.main()
@@ -264,7 +267,7 @@ class TestMain:
         assert "DOWNLOAD_DIR" in call_args
         assert "환경 변수가 설정되지 않았습니다" in call_args
 
-    def test_main_zip_error_handling(self, mocker, tmp_path):
+    def test_main_zip_error_handling(self, mocker, monkeypatch, tmp_path):
         """Test main() handles zip errors gracefully (lines 108-111)."""
         # Setup temporary directories
         download_dir = tmp_path / "download"
@@ -272,8 +275,8 @@ class TestMain:
         download_dir.mkdir()
         save_dir.mkdir()
 
-        mocker.patch("src.main.base_save_dir", str(save_dir))
-        mocker.patch("src.main.download_dir", str(download_dir))
+        monkeypatch.setenv("SAVE_DIR", str(save_dir))
+        monkeypatch.setenv("DOWNLOAD_DIR", str(download_dir))
 
         # Mock functions
         mocker.patch("src.main.get_prev_month_yyyymm", return_value="202311")
@@ -299,6 +302,40 @@ class TestMain:
         mock_print_error.assert_called_once()
         call_args = mock_print_error.call_args[0][0]
         assert "압축 작업 중 오류" in call_args
+
+
+def _run_with_env_file(root, code, **variables):
+    """Run code on a copy of the package beside its own .env file."""
+    shutil.copytree(Path(main.__file__).parent, root / "src")
+    (root / ".env").write_text(
+        f"DOWNLOAD_DIR={root / 'from-file'}\nSAVE_DIR={root / 'reports'}\n",
+        encoding="utf-8",
+    )
+    settings = ("DOWNLOAD_DIR", "SAVE_DIR", "NCMARM001_AUTHORIZED_IDS")
+    env = {k: v for k, v in os.environ.items() if k not in settings}
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=root,
+        env=env | {"COLUMNS": "1000", "PYTHONIOENCODING": "utf-8"} | variables,
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+
+
+@pytest.mark.parametrize("variables", [{}, {"DOWNLOAD_DIR": "from-environment"}])
+def test_env_file_fills_in_what_the_environment_lacks(tmp_path, variables):
+    out = _run_with_env_file(tmp_path, "from src.main import main; main()", **variables)
+
+    download_dir = variables.get("DOWNLOAD_DIR", tmp_path / "from-file")
+    assert f"원본 데이터 경로: {download_dir}\n" in out
+    assert f"결과 저장 경로: {tmp_path / 'reports'}" in out
+
+
+def test_import_does_not_read_the_env_file(tmp_path):
+    code = "import os, src.main; print(os.getenv('SAVE_DIR'))"
+
+    assert _run_with_env_file(tmp_path, code) == "None\n"
 
 
 class TestHwpxIntegration:

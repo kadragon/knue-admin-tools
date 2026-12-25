@@ -3,11 +3,11 @@ Main script to execute the data inspection process.
 
 This script dynamically discovers and runs all checker modules within the
 `checkers` package.
-Each checker must be named in the format `*_checker.py` and contain a main
-function named `*_checker`.
+Each checker must be named in the format `*_checker.py` and contain a function
+named `run_check`.
 
-After setting up necessary configurations such as environment variables for directories,
-it calls the main function of each checker.
+`main` reads the directories from the environment or a `.env` file; importing this
+module reads neither.
 This script is designed to be executed as the application's primary entry point.
 """
 
@@ -39,13 +39,6 @@ from .utils import (
     make_save_dir,
     zip_files_by_prefix,
 )
-
-# .env 파일이 있는 경우 환경 변수를 로드합니다.
-# DOWNLOAD_DIR 및 SAVE_DIR을 하드코딩하지 않고 구성하는 데 유용합니다.
-load_dotenv()
-download_dir = os.getenv("DOWNLOAD_DIR")  # 원본 Excel 파일이 있는 디렉토리입니다.
-base_save_dir = os.getenv("SAVE_DIR")  # 출력 보고서가 저장될 기본 디렉토리입니다.
-
 
 CHECKER_ORDER = (
     "login_checker",
@@ -164,6 +157,11 @@ def main() -> None:
     necessary save directory structure,
     and dynamically discovers and runs all checkers within the `checkers` package.
     """
+    # .env 파일이 있는 경우 환경 변수를 로드합니다. 이미 설정된 변수가 우선합니다.
+    load_dotenv()
+    download_dir = os.getenv("DOWNLOAD_DIR")  # 원본 Excel 파일이 있는 디렉토리입니다.
+    base_save_dir = os.getenv("SAVE_DIR")  # 출력 보고서가 저장될 기본 디렉토리입니다.
+
     if not base_save_dir:
         print_error(
             "SAVE_DIR 환경 변수가 설정되지 않았습니다. "

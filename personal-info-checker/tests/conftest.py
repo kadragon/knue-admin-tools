@@ -15,6 +15,12 @@ def _reset_access_log_cache():
     clear_source_cache()
 
 
+@pytest.fixture(autouse=True)
+def _ignore_env_file(mocker):
+    """Keep the operator's own .env file out of the tests."""
+    mocker.patch("src.main.load_dotenv")
+
+
 @pytest.fixture
 def temp_dir():
     """Temporary directory for file operations."""
