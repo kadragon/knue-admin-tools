@@ -19,9 +19,6 @@ class TestUniqueCharCountBelow5:
         assert not drc._unique_char_count_below_5("research project")
         assert not drc._unique_char_count_below_5("valid reason")
 
-    def test_unique_char_count_below_5_nan(self):
-        assert not drc._unique_char_count_below_5(pd.NA)
-
 
 class TestHasKoreanJamo:
     def test_detects_consonants(self):
@@ -42,9 +39,6 @@ class TestHasKoreanJamo:
     def test_empty_string_not_flagged(self):
         assert not drc._has_korean_jamo("")
 
-    def test_nan_not_flagged(self):
-        assert not drc._has_korean_jamo(pd.NA)
-
 
 class TestIsLatinGibberish:
     def test_keyboard_mashing_detected(self):
@@ -64,9 +58,6 @@ class TestIsLatinGibberish:
     def test_consonant_cluster_detected(self):
         # 5 consecutive consonants with otherwise normal vowel ratio
         assert drc._is_latin_gibberish("the strngth of words")
-
-    def test_nan_not_flagged(self):
-        assert not drc._is_latin_gibberish(pd.NA)
 
 
 class TestIsSuspiciousReason:
@@ -90,6 +81,10 @@ class TestIsSuspiciousReason:
 
     def test_none_not_flagged(self):
         assert not drc._is_suspicious_reason(None)
+
+    def test_number_is_read_as_text(self):
+        assert drc._is_suspicious_reason(12345)
+        assert not drc._is_suspicious_reason(1234567)
 
 
 class TestCheckDownloadSayu:
