@@ -219,6 +219,48 @@ class TestRunCheck:
             ]
         )
 
+    def test_bulk_report_holds_one_sheet_per_user(self, temp_dir, mocker, capsys):
+        df = self._bulk_views("가", "나")
+        saves = df.assign(**{cfg.COL_JOB_PERFORMANCE: "저장"})
+        mocker.patch(
+            "src.checkers.personal_file_checker.load_source",
+            return_value=pd.concat([df, saves, saves], ignore_index=True),
+        )
+        mocker.patch.object(cfg, "VIEW_THRESHOLD", 2)
+
+        result = pfc.run_check("download_dir", temp_dir, "202309")
+
+        assert result.not_run == []
+        views = cfg.finding_filename(
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            cfg.PERSONAL_INFO_ACCESS_HIGH_VOLUME_VIEWS_SUFFIX,
+            "202309",
+        )
+        sheets = pd.read_excel(
+            os.path.join(temp_dir, views), engine="openpyxl", sheet_name=None
+        )
+        assert list(sheets) == ["E1_가", "E2_나"]
+        for name, rows in sheets.items():
+            assert rows[cfg.COL_EMPLOYEE_ID].tolist() == [name[:2]] * 2
+            assert rows[cfg.COL_JOB_PERFORMANCE].tolist() == ["조회"] * 2
+        out = " ".join(capsys.readouterr().out.split())
+        assert f"[검출] 조회 2건 이상 (2명) -> 저장 파일: {views}" in out
+        assert "[양호] 저장 100건 이상" in out
+
+    def test_bulk_checks_without_a_name_column_do_not_run(self, temp_dir, mocker):
+        df = self._bulk_views("가").drop(columns=[cfg.COL_EMPLOYEE_NAME])
+        mocker.patch("src.checkers.personal_file_checker.load_source", return_value=df)
+
+        result = pfc.run_check("download_dir", temp_dir, "202309")
+
+        reason = (
+            f"'{cfg.COL_EMPLOYEE_NAME}' 컬럼을 찾을 수 없어 작업을 추출할 수 없습니다."
+        )
+        assert result.not_run == [
+            f"조회 1000건 이상: {reason}",
+            f"저장 100건 이상: {reason}",
+        ]
+
     def test_failed_bulk_write_leaves_no_workbook(self, temp_dir, mocker):
         # openpyxl rejects control characters in a cell, here on the second sheet.
         df = self._bulk_views("가", "나")
