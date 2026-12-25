@@ -262,10 +262,8 @@ def _filter_ip_switch(df: pd.DataFrame) -> pd.DataFrame:
                       Returns an empty DataFrame if no such records exist.
 
     Raises:
-        ValueError: If the input DataFrame `df` is None or has no IP column.
+        ValueError: If the input DataFrame `df` has no IP column.
     """
-    if df is None:
-        raise ValueError("Input DataFrame cannot be None.")
     if cfg.COL_IP not in df.columns:
         raise ValueError(f"'{cfg.COL_IP}' 컬럼을 찾을 수 없습니다.")
 

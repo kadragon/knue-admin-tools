@@ -389,11 +389,5 @@ def _filter_high_freq_download(df: pd.DataFrame) -> pd.DataFrame:
         high-frequency download bursts,
                       sorted by employee ID and access time.
                       Returns an empty DataFrame if no such bursts exist.
-
-    Raises:
-        ValueError: If the input DataFrame `df` is None.
     """
-    if df is None:
-        raise ValueError("Input DataFrame cannot be None.")
-
     return rows_in_bursts(df, np.timedelta64(1, "h"), cfg.DOWNLOAD_FREQUENCY_THRESHOLD)
