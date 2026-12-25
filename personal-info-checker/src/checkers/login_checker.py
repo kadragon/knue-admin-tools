@@ -160,7 +160,8 @@ def _estimate_ip_switch_reason(df: pd.DataFrame) -> pd.DataFrame:
     (gap > LOGIN_IP_SWITCH_WINDOW_HOURS), then classifies each cluster:
     - All IPs in same /24 → same network PC change
     - All IPs in same /16 but different /24 → campus move
-    - Different /16 → external network access
+    - Different /16 → private cross-subnet, private/public mix, or public
+      cross-network, by whether the addresses are private
 
     Appends a fast-switch suffix if any consecutive different-IP logins
     occur within LOGIN_IP_FAST_SWITCH_MINUTES minutes.
@@ -262,10 +263,8 @@ def _filter_ip_switch(df: pd.DataFrame) -> pd.DataFrame:
                       Returns an empty DataFrame if no such records exist.
 
     Raises:
-        ValueError: If the input DataFrame `df` is None or has no IP column.
+        ValueError: If the input DataFrame `df` has no IP column.
     """
-    if df is None:
-        raise ValueError("Input DataFrame cannot be None.")
     if cfg.COL_IP not in df.columns:
         raise ValueError(f"'{cfg.COL_IP}' 컬럼을 찾을 수 없습니다.")
 

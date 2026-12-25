@@ -467,12 +467,6 @@ class TestFilterByTimeConditions:
         result = utils.filter_by_time_conditions(sample_login_df, days_off=True)
         assert isinstance(result, pd.DataFrame)
 
-    def test_filter_by_time_conditions_none_df(self):
-        """Test filter_by_time_conditions with None DataFrame (line 280)."""
-        with pytest.raises(ValueError) as exc_info:
-            utils.filter_by_time_conditions(None, off_hours=(23, 7))
-        assert "Input DataFrame cannot be None" in str(exc_info.value)
-
 
 class TestRunPipeline:
     FRAME = pd.DataFrame({"n": [1, 2, 3]})

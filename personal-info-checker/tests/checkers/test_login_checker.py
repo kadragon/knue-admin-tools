@@ -54,10 +54,6 @@ class TestFilterIpSwitch:
         result = lc._filter_ip_switch(df)
         assert result.empty
 
-    def test_filter_ip_switch_none_df(self):
-        with pytest.raises(ValueError):
-            lc._filter_ip_switch(None)
-
 
 class TestFilterIpSwitchFreeze:
     """Golden characterization — freezes detection output (flagged rows AND the

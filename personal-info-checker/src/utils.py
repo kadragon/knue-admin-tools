@@ -426,9 +426,6 @@ def filter_by_time_conditions(
         The rows matching either condition, sorted by employee ID and access time.
         Rows without an access time match neither.
     """
-    if df is None:
-        raise ValueError("Input DataFrame cannot be None.")
-
     df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
     times = df[cfg.COL_ACCESS_TIME].dt
     mask = pd.Series(False, index=df.index)

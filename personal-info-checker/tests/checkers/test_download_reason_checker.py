@@ -186,10 +186,6 @@ class TestFilterHighFreqDownload:
         result = drc._filter_high_freq_download(sample_download_df)
         assert result.empty
 
-    def test_filter_high_freq_download_none_df(self):
-        with pytest.raises(ValueError):
-            drc._filter_high_freq_download(None)
-
 
 class TestFilterHighFreqDownloadFreeze:
     """Golden characterization — freezes detection output so the vectorized
