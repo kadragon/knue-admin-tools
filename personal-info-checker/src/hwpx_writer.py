@@ -11,6 +11,7 @@ import re
 import shutil
 import zipfile
 from collections.abc import Mapping
+from datetime import date
 from typing import Literal
 
 from . import config as cfg
@@ -25,10 +26,23 @@ _MU = "□ 유 / ☑ 무"
 _NORMAL_ABNORMAL_BLANK = "□정상 / □ 비정상"
 _YU_MU_BLANK = "□ 유 / □ 무"
 
-# Template default values (must match the template's section0.xml)
-_TEMPLATE_DATE = "2026. 4. 1."
-_TEMPLATE_LOG_COUNT = "123,456"
-_TEMPLATE_MONTH_LABEL = "(2026년 3월) "
+
+def _date_text(day: date) -> str:
+    return f"{day.year}. {day.month}. {day.day}."
+
+
+def _count_text(count: int) -> str:
+    return f"{count:,}"
+
+
+def _month_text(yyyymm: str) -> str:
+    return f"({int(yyyymm[:4])}년 {int(yyyymm[4:])}월) "
+
+
+# Values the template's section0.xml was saved with; the texts must keep matching it
+_TEMPLATE_DATE = _date_text(date(2026, 4, 1))
+_TEMPLATE_LOG_COUNT = _count_text(123456)
+_TEMPLATE_MONTH = _month_text("202603")
 
 # Regex that matches either form of each checkbox type
 _RE_NORMAL_ABNORMAL = re.compile(r"[☑□]정상 / [☑□] 비정상")
@@ -125,9 +139,9 @@ def _replace_checkboxes(
 def generate_hwpx_report(
     template_path: str,
     output_path: str,
-    inspection_date: str,
+    inspection_date: date,
     log_count: int,
-    target_month_label: str,
+    prev_month: str,
     outcomes: Mapping[Finding, bool],
 ) -> None:
     """Generate a filled HWPX report from a template.
@@ -135,9 +149,9 @@ def generate_hwpx_report(
     Args:
         template_path: Path to the HWPX template file.
         output_path: Path where the generated HWPX will be written.
-        inspection_date: Inspection date string (e.g. "2026. 5. 1.").
+        inspection_date: Day of the inspection.
         log_count: Total access log count to display.
-        target_month_label: Target month label (e.g. "(2026년 4월) ").
+        prev_month: Inspected month as YYYYMM.
         outcomes: Completed checks and whether each detected anything. Boxes of
             checks missing from it are left blank.
     """
@@ -152,9 +166,9 @@ def generate_hwpx_report(
         other_files = {name: zin.read(name) for name in all_names if name != section}
 
     # Step 3: Text replacements
-    xml = xml.replace(_TEMPLATE_DATE, inspection_date)
-    xml = xml.replace(_TEMPLATE_LOG_COUNT, f"{log_count:,}")
-    xml = xml.replace(_TEMPLATE_MONTH_LABEL, target_month_label)
+    xml = xml.replace(_TEMPLATE_DATE, _date_text(inspection_date))
+    xml = xml.replace(_TEMPLATE_LOG_COUNT, _count_text(log_count))
+    xml = xml.replace(_TEMPLATE_MONTH, _month_text(prev_month))
 
     # Step 4: Checkbox replacements - 정상/비정상
     xml = _replace_checkboxes(

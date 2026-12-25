@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import zipfile
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -122,9 +122,9 @@ def _generate(tmp_path, tpl_path, **kwargs):
     defaults = {
         "template_path": tpl_path,
         "output_path": str(tmp_path / "output.hwpx"),
-        "inspection_date": "2026. 5. 1.",
+        "inspection_date": date(2026, 5, 1),
         "log_count": 200000,
-        "target_month_label": "(2026년 4월) ",
+        "prev_month": "202604",
         "outcomes": _outcomes(),
     }
     defaults.update(kwargs)
@@ -137,7 +137,7 @@ def _generate(tmp_path, tpl_path, **kwargs):
 
 class TestTextReplacement:
     def test_date_replacement(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, inspection_date="2026. 5. 1.")
+        xml = _generate(tmp_path, template_path, inspection_date=date(2026, 5, 1))
         assert "2026. 5. 1." in xml
         assert "2026. 4. 1." not in xml
 
@@ -147,7 +147,7 @@ class TestTextReplacement:
         assert "123,456" not in xml
 
     def test_month_label_replacement(self, tmp_path, template_path):
-        xml = _generate(tmp_path, template_path, target_month_label="(2026년 4월) ")
+        xml = _generate(tmp_path, template_path, prev_month="202604")
         assert "(2026년 4월) " in xml
         assert "(2026년 3월) " not in xml
 
@@ -260,9 +260,9 @@ class TestOutputValidity:
         generate_hwpx_report(
             template_path=template_path,
             output_path=output,
-            inspection_date="2026. 5. 1.",
+            inspection_date=date(2026, 5, 1),
             log_count=200000,
-            target_month_label="(2026년 4월) ",
+            prev_month="202604",
             outcomes=_outcomes(),
         )
         assert zipfile.is_zipfile(output)
