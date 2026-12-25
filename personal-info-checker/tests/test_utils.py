@@ -11,6 +11,7 @@ from datetime import datetime
 import openpyxl
 import pandas as pd
 import pytest
+from openpyxl.styles import Border
 
 from src import config as cfg
 from src import utils
@@ -58,6 +59,46 @@ class TestMakeSaveDir:
         assert result == existing_dir
 
 
+def _read_layout(path: str) -> dict[tuple[str, str], object]:
+    """Map (coordinate, property) of a one-sheet xlsx to its saved value."""
+    wb = openpyxl.load_workbook(path)
+    ws = wb.active
+    layout: dict[tuple[str, str], object] = {}
+    for row in ws.iter_rows():
+        height = ws.row_dimensions[row[0].row].height
+        layout[(f"row {row[0].row}", "height")] = height
+        for cell in row:
+            layout[(cell.coordinate, "value")] = (type(cell.value), cell.value)
+            layout[(cell.coordinate, "alignment")] = (
+                cell.alignment.horizontal,
+                cell.alignment.vertical,
+            )
+            layout[(cell.coordinate, "wrap_text")] = cell.alignment.wrap_text
+            for name in ("left", "right", "top", "bottom"):
+                side = getattr(cell.border, name)
+                # The alpha digits before RRGGBB differ between xlsx writers.
+                layout[(cell.coordinate, f"border.{name}")] = (
+                    (side.style, side.color.rgb[-6:]) if side and side.style else None
+                )
+    for column in ws.iter_cols(max_row=1):
+        letter = column[0].column_letter
+        layout[(f"column {letter}", "width")] = ws.column_dimensions[letter].width
+    wb.close()
+    return layout
+
+
+def _layout_differences(
+    expected: dict[tuple[str, str], object], actual: dict[tuple[str, str], object]
+) -> list[str]:
+    """Describe every property that differs, with its coordinate."""
+    return [
+        f"{where} {name}: expected {expected.get((where, name))!r}, "
+        f"got {actual.get((where, name))!r}"
+        for where, name in sorted(expected.keys() | actual.keys())
+        if expected.get((where, name)) != actual.get((where, name))
+    ]
+
+
 class TestSaveExcelWithAutofit:
     def test_save_excel_with_autofit(self, temp_dir, sample_personal_access_df):
         path = os.path.join(temp_dir, "test.xlsx")
@@ -95,6 +136,70 @@ class TestSaveExcelWithAutofit:
         assert ws.row_dimensions[2].height == 27
 
         wb.close()
+
+    LONG_REASON = "합성 자료: 점검 보고서에 쓸 긴 다운로드 사유입니다. " * 2
+
+    @pytest.fixture
+    def mixed_report(self, temp_dir):
+        """A saved synthetic table with long Korean text, numbers and blanks."""
+        df = pd.DataFrame(
+            {
+                "번호": [1, 2, 3],
+                "사유": [self.LONG_REASON, None, "짧은 사유"],
+                "비율": [0.5, 12.25, None],
+            }
+        )
+        path = os.path.join(temp_dir, "mixed.xlsx")
+        utils.save_excel_with_autofit(df, path)
+        return path
+
+    @pytest.fixture
+    def mixed_layout(self):
+        """The layout that ``mixed_report`` must keep, written out by hand."""
+        line = ("thin", "E5E5E5")
+        rows = [
+            ("번호", "사유", "비율"),
+            (1, self.LONG_REASON, 0.5),
+            (2, None, 12.25),
+            (3, "짧은 사유", None),
+        ]
+        layout: dict[tuple[str, str], object] = {
+            ("column A", "width"): 6,
+            ("column B", "width"): 55,
+            ("column C", "width"): 7,
+        }
+        for number, values in enumerate(rows, start=1):
+            header = number == 1
+            layout[(f"row {number}", "height")] = 30 if header else 27
+            for letter, value in zip("ABC", values, strict=True):
+                cell = f"{letter}{number}"
+                left_aligned = letter == "B" and not header
+                layout[(cell, "value")] = (type(value), value)
+                layout[(cell, "alignment")] = (
+                    "left" if left_aligned else "center",
+                    "center",
+                )
+                layout[(cell, "wrap_text")] = True
+                layout[(cell, "border.left")] = line if letter == "A" else None
+                layout[(cell, "border.right")] = line
+                layout[(cell, "border.top")] = line if header else None
+                layout[(cell, "border.bottom")] = line
+        return layout
+
+    def test_saved_values_and_layout_stay_fixed(self, mixed_report, mixed_layout):
+        assert _layout_differences(mixed_layout, _read_layout(mixed_report)) == []
+
+    def test_layout_check_names_the_cell_that_lost_its_border(
+        self, mixed_report, mixed_layout
+    ):
+        wb = openpyxl.load_workbook(mixed_report)
+        wb.active["B3"].border = Border()
+        wb.save(mixed_report)
+
+        assert _layout_differences(mixed_layout, _read_layout(mixed_report)) == [
+            "B3 border.bottom: expected ('thin', 'E5E5E5'), got None",
+            "B3 border.right: expected ('thin', 'E5E5E5'), got None",
+        ]
 
 
 class TestFindExcelFiles:
