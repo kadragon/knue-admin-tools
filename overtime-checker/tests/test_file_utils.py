@@ -115,6 +115,43 @@ def test_both_folders_are_required(folders, capsys, blank):
     assert "필수 입력값" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("key", "label"),
+    [(app.DOWNLOAD_DIR_KEY, "다운로드 폴더"), (app.WORK_DIR_KEY, "작업 폴더")],
+)
+def test_file_in_folder_prompt_stops_before_save(folders, monkeypatch, capsys, key, label):
+    download, work = folders
+    file = download / "export.xls"
+    file.touch()
+    inputs = {
+        app.DOWNLOAD_DIR_KEY: str(download),
+        app.WORK_DIR_KEY: str(work),
+        app.OFFICIAL_DATA_NAMES_STR_KEY: "",
+    }
+    inputs[key] = str(file)
+    monkeypatch.setattr(app, "load_config", lambda: inputs)
+    monkeypatch.setattr(app.Prompt, "ask", lambda _, default: default)
+    monkeypatch.setattr(app.Confirm, "ask", lambda *args, **kwargs: True)
+    monkeypatch.setattr(app, "save_config", lambda _: pytest.fail("saved invalid settings"))
+    monkeypatch.setattr(app, "run_processing", lambda _: pytest.fail("started processing"))
+
+    with pytest.raises(SystemExit) as error:
+        app.main()
+
+    assert error.value.code == 1
+    out = capsys.readouterr().out
+    assert f"{label} 경로가 파일" in out
+    assert file.name not in out
+
+
+def test_missing_work_folder_is_created(folders):
+    download, work = folders
+    target = work / "new" / "results"
+    inputs = {app.DOWNLOAD_DIR_KEY: str(download), app.WORK_DIR_KEY: str(target)}
+    assert app.validate_inputs(inputs)
+    assert target.is_dir()
+
+
 def _convert_fixture(source, monkeypatch):
     # Exercise pandas inference with the installed XLSX writer instead of adding an XLS writer.
     read_excel = pd.read_excel
