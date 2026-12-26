@@ -76,15 +76,31 @@ def convert_xls_to_xlsx(xls_file: str) -> str:
         ValueError: If the file is not a readable workbook.
     """
     try:
-        df = pd.read_excel(xls_file, engine='xlrd')
+        df = pd.read_excel(xls_file, engine="xlrd", dtype=object, keep_default_na=False)
     except OSError:
         raise
     except Exception as e:
         # The parser's text may quote the first bytes of the file.
         raise ValueError(f"엑셀 파일을 읽지 못했습니다 ({type(e).__name__}).") from e
-    xlsx_file = xls_file.replace(".xls", ".xlsx")
 
-    df.to_excel(xlsx_file, index=False, engine='openpyxl')
+    # The summary reads integer text directly, but needs numbers for decimal
+    # or scientific notation. Leave codes, "0034 : 01" and literal N/A intact.
+    for column in ("초과근무인정시간", "출근근무일수"):
+        if column in df:
+            values = df[column]
+            numbers = pd.to_numeric(values, errors="coerce")
+            decimal = values.astype(str).str.contains(r"[.eE]")
+            df[column] = values.mask(decimal & numbers.notna(), numbers)
+
+    xlsx_file = os.path.splitext(xls_file)[0] + ".xlsx"
+
+    with pd.ExcelWriter(xlsx_file, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False)
+        # xlrd returns values. Keep text that openpyxl inferred as a formula or error.
+        for row in writer.book.active.iter_rows():
+            for cell in row:
+                if cell.data_type in ("f", "e"):
+                    cell.data_type = "s"
 
     return xlsx_file
 
@@ -102,8 +118,6 @@ def create_meal_expense_file(file_path: str) -> str:
     Returns:
         str: The path to the newly created meal expense file.
     """
-    meal_expense_filename = file_path.replace(
-        # Using constant for source part
-        TARGET_OVERTIME_APPROVAL_FILENAME, "매식비(")
-    # Ensure the target name is also constructed consistently if needed, or ensure "매식비" is the final desired string
-    return shutil.copy(file_path, meal_expense_filename)
+    folder, filename = os.path.split(file_path)
+    review_name = filename.replace(TARGET_OVERTIME_APPROVAL_FILENAME, "매식비(", 1)
+    return shutil.copy(file_path, os.path.join(folder, review_name))
