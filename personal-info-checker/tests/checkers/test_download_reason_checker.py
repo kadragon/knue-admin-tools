@@ -717,3 +717,21 @@ def test_export_without_rows_finds_nothing(write_source, sample_download_df):
 
     assert result.not_run == []
     assert list(result.outcomes.values()) == [False] * 4
+
+
+def test_preserve_numeric_reason(tmp_path, sample_download_df):
+    source = f"{cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX}{datetime.today():%Y%m}.xlsx"
+    df = sample_download_df.head(2).copy()
+    df[cfg.COL_DOWNLOAD_REASON] = ["12345", None]
+    df.to_excel(tmp_path / source, index=False)
+
+    result = drc.run_check(str(tmp_path), str(tmp_path), "202309")
+
+    finding = (
+        cfg.DOWNLOAD_REASON_REPORT_BASE,
+        cfg.DOWNLOAD_REASON_INVALID_REASON_SUFFIX,
+    )
+    assert result.outcomes[finding]
+    path = tmp_path / cfg.finding_filename(*finding, "202309")
+    rows = pd.read_excel(path, engine="openpyxl", dtype=str)
+    assert rows[cfg.COL_DOWNLOAD_REASON].tolist() == ["12345"]
