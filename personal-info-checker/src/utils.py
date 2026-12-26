@@ -313,9 +313,15 @@ def _merge_and_preprocess_files(
             print_error(f"입력 파일 처리 중 오류 발생: {reason}")
             raise ValueError(f"입력 파일을 읽지 못했습니다: {reason}") from e
 
-    merged_df = pd.concat(
-        [_standardize_headers(df, id_column) for df in all_dfs], ignore_index=True
-    )
+    frames = [_standardize_headers(df, id_column) for df in all_dfs]
+    merged_df = pd.concat(frames, ignore_index=True)
+    # concat fills missing columns with nulls. Keep the full workbook, but
+    # distinguish absent headers from individual blank cells in each check.
+    partial_columns: set[str] = set()
+    for frame in frames:
+        if not frame.empty:
+            partial_columns.update(merged_df.columns.difference(frame.columns))
+    merged_df.attrs["partial_columns"] = partial_columns
 
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
     if cfg.COL_ACCESS_TIME in merged_df.columns:
@@ -427,6 +433,17 @@ def zip_files_by_prefix(target_dir: str, prefix_list: list[str]) -> None:
         print_zip_result(zip_name, len(matched))
 
 
+def source_columns(df: pd.DataFrame) -> set[str]:
+    """Return headers available in every source file with rows."""
+    return set(df.columns).difference(df.attrs.get("partial_columns", ()))
+
+
+def _timed_rows(df: pd.DataFrame) -> pd.DataFrame:
+    if cfg.COL_ACCESS_TIME not in source_columns(df):
+        raise ValueError(f"'{cfg.COL_ACCESS_TIME}' 컬럼을 찾을 수 없습니다.")
+    return df.dropna(subset=[cfg.COL_ACCESS_TIME])
+
+
 def filter_by_time_conditions(
     df: pd.DataFrame,
     off_hours: tuple[int, int] | None = None,
@@ -444,7 +461,7 @@ def filter_by_time_conditions(
         The rows matching either condition, sorted by employee ID and access time.
         Rows without an access time match neither.
     """
-    df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
+    df = _timed_rows(df)
     times = df[cfg.COL_ACCESS_TIME].dt
     mask = pd.Series(False, index=df.index)
 
@@ -477,7 +494,7 @@ def rows_in_bursts(
         The rows of all dense windows, sorted by employee ID and access time.
     """
     # NaT would sort to the array end and form a spurious dense window.
-    df = df.dropna(subset=[cfg.COL_ACCESS_TIME])
+    df = _timed_rows(df)
     flagged: list[np.ndarray] = []
 
     for _, group in df.groupby(cfg.COL_EMPLOYEE_ID, sort=False):

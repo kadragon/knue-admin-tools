@@ -19,7 +19,7 @@ import pandas as pd
 from .. import config as cfg
 from ..display import print_checker_header
 from ..results import CheckerResult
-from ..utils import CheckSpec, load_source, run_pipeline
+from ..utils import CheckSpec, load_source, run_pipeline, source_columns
 
 _SKLSTF_PATTERN = re.compile(r"sklstfNo=([^&]*)")
 
@@ -119,8 +119,9 @@ def _filter_by_job_master_exclude_detail_id(df: pd.DataFrame) -> pd.DataFrame:
         cfg.COL_ACCESS_TIME,
         cfg.COL_DETAIL_CONTENT,
     ]
+    available = source_columns(df)
     for col in required_cols:
-        if col not in df.columns:
+        if col not in available:
             raise ValueError(
                 f"'{col}' 컬럼을 찾을 수 없어 HR 마스터 필터링을 할 수 없습니다."
             )
@@ -177,8 +178,9 @@ def _split_bulk_users(
         ValueError: If required columns (`COL_EMPLOYEE_ID`, `COL_EMPLOYEE_NAME`,
                        `COL_JOB_PERFORMANCE`) are missing.
     """
+    available = source_columns(df)
     for col in (cfg.COL_EMPLOYEE_ID, cfg.COL_EMPLOYEE_NAME, cfg.COL_JOB_PERFORMANCE):
-        if col not in df.columns:
+        if col not in available:
             raise ValueError(f"'{col}' 컬럼을 찾을 수 없어 작업을 추출할 수 없습니다.")
 
     job_df = df[df[cfg.COL_JOB_PERFORMANCE] == job]

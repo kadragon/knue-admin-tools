@@ -16,6 +16,7 @@ from openpyxl.styles import Border
 
 from src import config as cfg
 from src import utils
+from src.checkers import download_reason_checker, login_checker, personal_file_checker
 
 
 class TestGetPrevMonthYyyymm:
@@ -688,3 +689,81 @@ class TestRunPipeline:
 )
 def test_finding_filename(base, suffix, expected):
     assert cfg.finding_filename(base, suffix, "202603") == expected
+
+
+@pytest.mark.parametrize(
+    ("checker", "prefix", "base", "fixture", "missing", "skipped", "completed"),
+    [
+        (
+            login_checker,
+            cfg.LOGIN_LOG_FILE_PREFIX,
+            cfg.LOGIN_CHECK_REPORT_BASE,
+            "sample_login_df",
+            cfg.COL_IP,
+            1,
+            2,
+        ),
+        (
+            login_checker,
+            cfg.LOGIN_LOG_FILE_PREFIX,
+            cfg.LOGIN_CHECK_REPORT_BASE,
+            "sample_login_df",
+            cfg.COL_ACCESS_TIME,
+            3,
+            0,
+        ),
+        (
+            personal_file_checker,
+            cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX,
+            cfg.PERSONAL_INFO_REPORT_BASE,
+            "sample_personal_access_df",
+            cfg.COL_JOB_PERFORMANCE,
+            2,
+            1,
+        ),
+        (
+            download_reason_checker,
+            cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX,
+            cfg.DOWNLOAD_REASON_REPORT_BASE,
+            "sample_download_df",
+            cfg.COL_DOWNLOAD_REASON,
+            1,
+            3,
+        ),
+    ],
+    ids=["ip", "time", "job", "reason"],
+)
+def test_missing_header_in_one_export(
+    tmp_path, request, checker, prefix, base, fixture, missing, skipped, completed
+):
+    frame = request.getfixturevalue(fixture)
+    source = f"{prefix}{datetime.today():%Y%m}"
+    frame.iloc[:1].to_excel(tmp_path / f"{source}01.xlsx", index=False)
+    frame.iloc[1:].drop(columns=missing).to_excel(
+        tmp_path / f"{source}02.xlsx", index=False
+    )
+
+    result = checker.run_check(str(tmp_path), str(tmp_path), "202309")
+
+    assert len(result.not_run) == skipped
+    assert all(missing in reason for reason in result.not_run)
+    assert len(result.outcomes) == completed
+    merged = pd.read_excel(tmp_path / f"{base}_202309.xlsx", engine="openpyxl")
+    assert len(merged) == result.record_count == len(frame)
+    assert merged[missing].notna().sum() == 1
+
+
+def test_empty_export_and_blank_cell_do_not_hide_a_header(tmp_path, sample_login_df):
+    source = f"{cfg.LOGIN_LOG_FILE_PREFIX}{datetime.today():%Y%m}"
+    sample_login_df.iloc[:0].drop(columns=cfg.COL_IP).to_excel(
+        tmp_path / f"{source}01.xlsx", index=False
+    )
+    sample_login_df.loc[0, cfg.COL_IP] = None
+    sample_login_df.rename(columns={cfg.COL_ACCESS_TIME: "일시"}).to_excel(
+        tmp_path / f"{source}02.xlsx", index=False
+    )
+
+    result = login_checker.run_check(str(tmp_path), str(tmp_path), "202309")
+
+    assert result.not_run == []
+    assert len(result.outcomes) == 3

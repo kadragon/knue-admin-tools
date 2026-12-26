@@ -27,6 +27,7 @@ from ..utils import (
     load_source,
     rows_in_bursts,
     run_pipeline,
+    source_columns,
 )
 
 _JAMO_PATTERN = re.compile(r"[\u3131-\u3163]")
@@ -124,7 +125,7 @@ def _enrich_with_access_log_summary(
     if access_log_df.empty:
         return result
 
-    missing = _REQUIRED_ACCESS_LOG_COLS - set(access_log_df.columns)
+    missing = _REQUIRED_ACCESS_LOG_COLS - source_columns(access_log_df)
     if missing:
         print_info(f"접속기록에 필수 컬럼 누락: {missing}. 교차 검증을 건너뜁니다.")
         return result
@@ -291,7 +292,7 @@ def _check_download_sayu(df: pd.DataFrame) -> pd.DataFrame:
         ValueError: If the expected download reason column
         (`COL_DOWNLOAD_REASON`) is not found in the DataFrame.
     """
-    if cfg.COL_DOWNLOAD_REASON not in df.columns:
+    if cfg.COL_DOWNLOAD_REASON not in source_columns(df):
         raise ValueError(f"'{cfg.COL_DOWNLOAD_REASON}' 컬럼을 찾을 수 없습니다.")
 
     # On an empty column apply() returns no booleans, and df[...] would pick columns.
@@ -316,7 +317,7 @@ def _filter_high_download_users(df: pd.DataFrame) -> pd.DataFrame:
     Raises:
         ValueError: If the `COL_DOWNLOAD_COUNT` column is missing.
     """
-    if cfg.COL_DOWNLOAD_COUNT not in df.columns:
+    if cfg.COL_DOWNLOAD_COUNT not in source_columns(df):
         raise ValueError(f"'{cfg.COL_DOWNLOAD_COUNT}' 컬럼을 찾을 수 없습니다.")
 
     download_sum_per_user = df.groupby(cfg.COL_EMPLOYEE_ID)[
