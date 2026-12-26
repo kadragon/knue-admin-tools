@@ -120,20 +120,22 @@ def _run_inspection(
 
     result = discover_and_run_checkers(download_dir, reports_save_dir, prev_month_str)
 
+    failed_outputs = []
     print_zip_header()
     try:
         zip_files_by_prefix(reports_save_dir, ZIP_FILE_PREFIXES)
     except Exception as e:
+        failed_outputs.append("ZIP")
         print_error(f"압축 작업 중 오류 발생: {e}")
 
     # Generate HWPX report if template exists
-    template_path = _find_hwpx_template(download_dir)
-    if template_path is not None:
-        output_path = os.path.join(
-            reports_save_dir,
-            f"{cfg.HWPX_REPORT_BASE}_{prev_month_str}.hwpx",
-        )
-        try:
+    try:
+        template_path = _find_hwpx_template(download_dir)
+        if template_path is not None:
+            output_path = os.path.join(
+                reports_save_dir,
+                f"{cfg.HWPX_REPORT_BASE}_{prev_month_str}.hwpx",
+            )
             generate_hwpx_report(
                 template_path=template_path,
                 output_path=output_path,
@@ -143,10 +145,11 @@ def _run_inspection(
                 outcomes=result.outcomes,
             )
             print_info(f"HWPX 점검 대장 생성: {os.path.basename(output_path)}")
-        except Exception as e:
-            print_error(f"HWPX 점검 대장 생성 중 오류 발생: {e}")
+    except Exception as e:
+        failed_outputs.append("HWPX")
+        print_error(f"HWPX 점검 대장 생성 중 오류 발생: {e}")
 
-    print_summary(reports_save_dir, result.record_count, result.not_run)
+    print_summary(reports_save_dir, result.record_count, result.not_run, failed_outputs)
 
 
 def main() -> None:

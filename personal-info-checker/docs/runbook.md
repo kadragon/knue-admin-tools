@@ -64,7 +64,7 @@ bash scripts/sweep.sh --quick # lint only
 
 The program has no error codes, and its exit status is `0` even when checks were
 skipped (see [conventions.md](conventions.md#exit-status)). Look for these messages in
-the console output; the summary lists the checks that did not run.
+the console output. The summary lists skipped checks and failed output formats separately.
 
 | Message | Resolution |
 |---------|------------|
@@ -77,6 +77,7 @@ the console output; the summary lists the checks that did not run.
 | `'접속일시' 값을 날짜로 읽지 못했습니다.` | The access time column has an unexpected format; check the source file |
 | `병합 파일을 저장하지 못했습니다` | Check the free space and write permission of `SAVE_DIR` and the reason in the message |
 | `검사 중 오류 발생` | One check failed, for example on a missing column; the message names the check and the reason |
+| `파일 생성 실패` | Check the earlier ZIP or HWPX error and verify the files in the output folder before using them. |
 | `파일은 점검 대장 서식과 다릅니다` | No ledger was written. Keep only the original HWPX template in `DOWNLOAD_DIR`, not a finished ledger or an edited copy; the message names the file and what differs |
 
 ## Dependency Updates

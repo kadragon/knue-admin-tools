@@ -40,7 +40,7 @@ and goes on with the rest of the inspection where it can.
 | Source missing, unreadable or not parsable; merged workbook not saved | `SourceError` in `discover_and_run_checkers()` | `▶` with the reason and `이 검사는 건너뜁니다.` | Skips that checker, listed in the summary |
 | One check fails | `CheckerResult.record()` | `오류:` with the check and the reason | Skips that check, listed in the summary |
 | Any other exception in a checker | `discover_and_run_checkers()` | `오류:` with the module name and the reason | Skips that checker, listed in the summary |
-| ZIP or HWPX output fails | `_run_inspection()` | `오류:` with the step and the reason | Goes on; not listed in the summary |
+| ZIP creation, HWPX template lookup or HWPX generation fails | `_run_inspection()` | `오류:` with the step and the reason | Continues and lists the failed formats separately from skipped checks in the summary |
 
 Messages and troubleshooting steps are in [runbook.md](runbook.md).
 
