@@ -27,6 +27,7 @@ from ..utils import (
     load_source,
     rows_in_bursts,
     run_pipeline,
+    source_columns,
 )
 
 
@@ -265,7 +266,7 @@ def _filter_ip_switch(df: pd.DataFrame) -> pd.DataFrame:
     Raises:
         ValueError: If the input DataFrame `df` has no IP column.
     """
-    if cfg.COL_IP not in df.columns:
+    if cfg.COL_IP not in source_columns(df):
         raise ValueError(f"'{cfg.COL_IP}' 컬럼을 찾을 수 없습니다.")
 
     ips = df[cfg.COL_IP]
