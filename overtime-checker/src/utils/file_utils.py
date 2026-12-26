@@ -82,6 +82,16 @@ def convert_xls_to_xlsx(xls_file: str) -> str:
     except Exception as e:
         # The parser's text may quote the first bytes of the file.
         raise ValueError(f"엑셀 파일을 읽지 못했습니다 ({type(e).__name__}).") from e
+
+    # The summary reads integer text directly, but needs numbers for decimal
+    # or scientific notation. Leave codes, "0034 : 01" and literal N/A intact.
+    for column in ("초과근무인정시간", "출근근무일수"):
+        if column in df:
+            values = df[column]
+            numbers = pd.to_numeric(values, errors="coerce")
+            decimal = values.astype(str).str.contains(r"[.eE]")
+            df[column] = values.mask(decimal & numbers.notna(), numbers)
+
     xlsx_file = os.path.splitext(xls_file)[0] + ".xlsx"
 
     with pd.ExcelWriter(xlsx_file, engine="openpyxl") as writer:
