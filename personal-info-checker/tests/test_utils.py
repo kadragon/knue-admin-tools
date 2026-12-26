@@ -109,6 +109,16 @@ class TestSaveExcelWithAutofit:
         df_read = pd.read_excel(path, engine="openpyxl")
         pd.testing.assert_frame_equal(df_read, sample_personal_access_df)
 
+    @pytest.mark.parametrize("text", ["=1+1", "#REF!"])
+    def test_preserve_literal_cells(self, tmp_path, text):
+        path = tmp_path / "report.xlsx"
+        df = pd.DataFrame({cfg.COL_DOWNLOAD_REASON: [text]})
+
+        utils.save_excel_with_autofit(df, str(path))
+
+        cell = openpyxl.load_workbook(path).active["A2"]
+        assert (cell.value, cell.data_type) == (text, "s")
+
     def test_save_excel_with_autofit_applies_korus_style(self, temp_dir):
         """Test that save_excel_with_autofit applies KORUS-style formatting."""
         df = pd.DataFrame({"A": [1, 2, 3], "B": ["x", "y", "z"]})
@@ -311,6 +321,23 @@ class TestMergeAndPreprocessFiles:
         assert result is not None
         assert "교직원ID" in result.columns
         assert "신분번호" not in result.columns
+
+    @pytest.mark.parametrize(
+        "column", ["교직원ID", "교번", "신분번호", "등록자신분번호"]
+    )
+    def test_preserve_text_ids(self, temp_dir, column):
+        pd.DataFrame({column: ["00123", "123"]}).to_excel(
+            f"{temp_dir}/ids.xlsx", index=False
+        )
+        key = (
+            cfg.COL_REGISTRANT_ID
+            if column == cfg.COL_REGISTRANT_ID
+            else cfg.COL_EMPLOYEE_ID
+        )
+
+        result = utils._merge_and_preprocess_files(["ids.xlsx"], temp_dir, key)
+
+        assert result[key].tolist() == ["00123", "123"]
 
     @pytest.mark.parametrize("column", ["교번", "신분번호", "등록자신분번호"])
     def test_merge_and_preprocess_files_id_text(self, temp_dir, column):

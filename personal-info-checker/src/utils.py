@@ -106,6 +106,9 @@ def _apply_korus_style(ws: Worksheet) -> None:
         )
         for col_idx in range(1, max_col + 1):
             cell = ws.cell(row=row_idx, column=col_idx)
+            # Reports contain log text, even when openpyxl inferred a formula or error.
+            if cell.data_type in ("f", "e"):
+                cell.data_type = "s"
             cell.font = _HEADER_FONT if is_header else _DATA_FONT
             cell.alignment = _CENTER_ALIGN if is_header else col_alignments[col_idx - 1]
             if is_header:
@@ -272,16 +275,24 @@ def _merge_and_preprocess_files(
 ) -> pd.DataFrame:
     """Reads the list of Excel files, merges them into a single DataFrame,
     and preprocesses it."""
+    # Numeric inference loses leading zeros and can turn a short reason into "12345.0".
+    text_columns = (
+        cfg.COL_EMPLOYEE_ID,
+        *cfg.COLUMN_ALIASES[cfg.COL_EMPLOYEE_ID],
+        cfg.COL_REGISTRANT_ID,
+        cfg.COL_DOWNLOAD_REASON,
+    )
+    dtypes = dict.fromkeys(text_columns, str)
     all_dfs = []
     for file_name in excel_files:
         file_path = os.path.join(download_dir, file_name)
         try:
             if file_path.lower().endswith(".xlsx"):
                 # calamine (Rust) parses .xlsx ~5x faster than openpyxl.
-                df = pd.read_excel(file_path, engine="calamine")
+                df = pd.read_excel(file_path, engine="calamine", dtype=dtypes)
             else:
                 # Legacy .xls stays on xlrd (calamine .xls parity unverified here).
-                df = pd.read_excel(file_path, engine="xlrd")
+                df = pd.read_excel(file_path, engine="xlrd", dtype=dtypes)
             all_dfs.append(df)
         except Exception as e:
             reason = _failure_reason(e)
