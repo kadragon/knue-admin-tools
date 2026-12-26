@@ -76,6 +76,11 @@ def validate_inputs(inputs: Dict[str, str]) -> bool:
         console.print(f"\n[bold red]❌ 오류:[/bold red] 다운로드 폴더가 존재하지 않습니다: {inputs[DOWNLOAD_DIR_KEY]}")
         return False
 
+    for key, label in ((DOWNLOAD_DIR_KEY, "다운로드 폴더"), (WORK_DIR_KEY, "작업 폴더")):
+        if os.path.exists(inputs[key]) and not os.path.isdir(inputs[key]):
+            console.print(f"\n[bold red]❌ 오류:[/bold red] {label} 경로가 파일을 가리킵니다.")
+            return False
+
     # work_dir은 없으면 생성
     if not os.path.exists(inputs[WORK_DIR_KEY]):
         try:
