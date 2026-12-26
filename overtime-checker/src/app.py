@@ -4,6 +4,7 @@
 """
 import os
 import sys
+from importlib.metadata import version
 from typing import Dict, Any
 
 from rich.console import Console
@@ -29,9 +30,9 @@ console = Console()
 
 def show_banner() -> None:
     """프로그램 시작 배너 표시"""
-    banner = """
+    banner = f"""
 [bold blue]╔══════════════════════════════════════════╗
-║    초과근무 처리 도구 v0.1.0            ║
+║    초과근무 처리 도구 v{version("overtime-processor"):<18}║
 ║    Overtime Processing Tool              ║
 ╚══════════════════════════════════════════╝[/bold blue]
 """
