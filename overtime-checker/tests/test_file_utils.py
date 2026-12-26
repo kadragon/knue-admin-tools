@@ -1,11 +1,18 @@
 import os
+from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
 import pytest
+from openpyxl import Workbook, load_workbook
 
 import app
 from utils.date_utils import get_current_and_previous_month
-from utils.file_utils import find_target_excel_file
+from utils.file_utils import (
+    convert_xls_to_xlsx,
+    create_meal_expense_file,
+    find_target_excel_file,
+)
 
 
 @pytest.fixture
@@ -105,3 +112,40 @@ def test_both_folders_are_required(folders, capsys, blank):
     assert app.validate_inputs(inputs)
     assert not app.validate_inputs(inputs | {blank: ""})
     assert "필수 입력값" in capsys.readouterr().out
+
+
+def test_conversion_preserves_cell_types(tmp_path, monkeypatch):
+    # Use the installed XLSX writer to exercise pandas inference without an XLS writer.
+    source = tmp_path / "source.xlsx"
+    book = Workbook()
+    sheet = book.active
+    sheet.append(["ID", "Note", "Text", "Code", "Count", "Date"])
+    day = datetime(2026, 11, 1)
+    sheet.append(["001", "N/A", "=1+1", "#REF!", 7, day])
+    sheet["C2"].data_type = sheet["D2"].data_type = "s"
+    book.save(source)
+    read_excel = pd.read_excel
+
+    def read_fixture(path, engine, **kwargs):
+        return read_excel(source, engine="openpyxl", **kwargs)
+
+    monkeypatch.setattr(pd, "read_excel", read_fixture)
+    converted = convert_xls_to_xlsx(str(tmp_path / "copy.xls"))
+
+    row = load_workbook(converted).active[2]
+    assert [cell.value for cell in row] == ["001", "N/A", "=1+1", "#REF!", 7, day]
+    assert [cell.data_type for cell in row] == ["s", "s", "s", "s", "n", "d"]
+
+
+@pytest.mark.parametrize("folder", ["work.xls", "초과근무내역(보관)"])
+def test_output_directory_is_preserved(tmp_path, monkeypatch, folder):
+    parent = tmp_path / folder
+    parent.mkdir()
+    source = parent / "초과근무내역(202611).xls"
+    monkeypatch.setattr(pd, "read_excel", lambda *a, **kw: pd.DataFrame({"ID": [1]}))
+
+    converted = convert_xls_to_xlsx(str(source))
+    assert Path(converted) == source.with_suffix(".xlsx")
+    review = create_meal_expense_file(converted)
+    assert Path(review) == parent / "매식비(202611).xlsx"
+    assert Path(review).read_bytes() == Path(converted).read_bytes()
