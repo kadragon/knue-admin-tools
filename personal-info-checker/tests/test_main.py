@@ -525,3 +525,46 @@ def test_unperformed_reason_names_the_actual_failure(
     (entry,) = [item for item in result.not_run if item.startswith(f"{base}: ")]
     assert reason in entry
     assert not [finding for finding in result.outcomes if finding[0] == base]
+
+
+def test_template_lookup_failure_keeps_summary(tmp_path, mocker, capsys):
+    result = CheckerResult(7, not_run=["skipped check"])
+    mocker.patch("src.main.discover_and_run_checkers", return_value=result)
+    mocker.patch("src.main._find_hwpx_template", side_effect=PermissionError("denied"))
+
+    main._run_inspection(str(tmp_path), str(tmp_path), "202603")
+
+    output = capsys.readouterr().out
+    assert "denied" in output
+    summary = output.partition("작업 결과")[2]
+    assert "skipped check" in summary
+    assert "생성 실패: HWPX" in summary
+    assert "합계: 7건" in summary
+
+
+@pytest.mark.parametrize("failure", ["ZIP", "HWPX"])
+def test_output_failure_summary(tmp_path, mocker, capsys, failure):
+    mocker.patch("src.main.discover_and_run_checkers", return_value=CheckerResult(7))
+    (tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx").touch()
+    if failure == "ZIP":
+        mocker.patch("src.main.zip_files_by_prefix", side_effect=OSError("disk full"))
+        ledger = mocker.patch("src.main.generate_hwpx_report")
+
+    main._run_inspection(str(tmp_path), str(tmp_path), "202603")
+
+    output = capsys.readouterr().out
+    assert "모든 작업이 완료되었습니다" not in output
+    summary = output.partition("작업 결과")[2]
+    assert f"생성 실패: {failure}" in summary
+    assert "점검하지 못한 항목" not in summary
+    assert "합계: 7건" in summary
+    if failure == "ZIP":
+        ledger.assert_called_once()
+
+
+def test_summary_without_template(tmp_path, mocker, capsys):
+    mocker.patch("src.main.discover_and_run_checkers", return_value=CheckerResult(7))
+
+    main._run_inspection(str(tmp_path), str(tmp_path), "202603")
+
+    assert "모든 작업이 완료되었습니다" in capsys.readouterr().out

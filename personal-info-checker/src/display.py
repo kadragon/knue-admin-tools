@@ -50,8 +50,10 @@ def print_summary(
     folder_path: str,
     total_count: int | None = None,
     not_run: Sequence[str] = (),
+    failed_outputs: Sequence[str] = (),
 ) -> None:
-    """Outputs the final summary, listing any checks that could not run."""
+    """List skipped checks and failed output formats separately."""
+    summary_text = ""
 
     if not_run:
         items = "\n".join(f"- {escape(item)}" for item in not_run)
@@ -61,7 +63,11 @@ def print_summary(
             "확인 후 직접 표시해 주세요.[/bold red]\n"
             f"{items}\n\n"
         )
-    else:
+    if failed_outputs:
+        summary_text += (
+            f"[bold red]파일 생성 실패: {', '.join(failed_outputs)}[/bold red]\n\n"
+        )
+    if not summary_text:
         summary_text = "[bold green]모든 작업이 완료되었습니다.[/bold green]\n\n"
 
     if total_count is not None:
@@ -73,8 +79,8 @@ def print_summary(
     console.print(
         Panel(
             summary_text,
-            title="[bold]작업 완료[/bold]",
-            border_style="red" if not_run else "green",
+            title=f"[bold]{'작업 결과' if failed_outputs else '작업 완료'}[/bold]",
+            border_style="red" if not_run or failed_outputs else "green",
         )
     )
 
