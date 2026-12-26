@@ -8,6 +8,7 @@ import pytest
 
 from src import config as cfg
 from src.checkers import download_reason_checker as drc
+from src.utils import save_excel_with_autofit
 
 
 class TestUniqueCharCountBelow5:
@@ -735,3 +736,27 @@ def test_preserve_numeric_reason(tmp_path, sample_download_df):
     path = tmp_path / cfg.finding_filename(*finding, "202309")
     rows = pd.read_excel(path, engine="openpyxl", dtype=str)
     assert rows[cfg.COL_DOWNLOAD_REASON].tolist() == ["12345"]
+
+
+@pytest.mark.parametrize("reason", ["N/A", "NA", "NULL", "#N/A"])
+def test_preserve_literal_download_reasons(tmp_path, sample_download_df, reason):
+    source = f"{cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX}{datetime.today():%Y%m}.xlsx"
+    sample_download_df[cfg.COL_DOWNLOAD_REASON] = [reason, None]
+    sample_download_df[cfg.COL_DOWNLOAD_COUNT] = [1, "N/A"]
+    # Use the report writer to store even Excel error tokens as literal text.
+    save_excel_with_autofit(sample_download_df, str(tmp_path / source))
+
+    result = drc.run_check(str(tmp_path), str(tmp_path), "202309")
+
+    base = cfg.DOWNLOAD_REASON_REPORT_BASE
+    suffix = cfg.DOWNLOAD_REASON_INVALID_REASON_SUFFIX
+    assert result.outcomes[base, suffix]
+    assert not result.not_run
+    merged = pd.read_excel(
+        tmp_path / f"{base}_202309.xlsx", engine="openpyxl", keep_default_na=False
+    )
+    assert merged[cfg.COL_DOWNLOAD_REASON].tolist() == [reason, ""]
+    assert merged[cfg.COL_DOWNLOAD_COUNT].tolist() == [1, ""]
+    path = tmp_path / cfg.finding_filename(base, suffix, "202309")
+    rows = pd.read_excel(path, engine="openpyxl", keep_default_na=False)
+    assert rows[cfg.COL_DOWNLOAD_REASON].tolist() == [reason]

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from typing import Literal
 
 import holidays
 import numpy as np
@@ -270,29 +271,42 @@ def _standardize_headers(df: pd.DataFrame, id_column: str) -> pd.DataFrame:
     return df
 
 
+def _encode_reason(value: object) -> bytes | None:
+    # Pandas applies its missing-text list even after a str converter. Bytes
+    # protect literal reasons such as "N/A" without changing other columns.
+    if pd.isna(value) or value == "":
+        return None
+    return str(value).encode("utf-8")
+
+
 def _merge_and_preprocess_files(
     excel_files: list[str], download_dir: str, id_column: str = cfg.COL_EMPLOYEE_ID
 ) -> pd.DataFrame:
     """Reads the list of Excel files, merges them into a single DataFrame,
     and preprocesses it."""
-    # Numeric inference loses leading zeros and can turn a short reason into "12345.0".
+    # Numeric inference loses leading zeros in IDs.
     text_columns = (
         cfg.COL_EMPLOYEE_ID,
         *cfg.COLUMN_ALIASES[cfg.COL_EMPLOYEE_ID],
         cfg.COL_REGISTRANT_ID,
-        cfg.COL_DOWNLOAD_REASON,
     )
     dtypes = dict.fromkeys(text_columns, str)
     all_dfs = []
     for file_name in excel_files:
         file_path = os.path.join(download_dir, file_name)
         try:
-            if file_path.lower().endswith(".xlsx"):
-                # calamine (Rust) parses .xlsx ~5x faster than openpyxl.
-                df = pd.read_excel(file_path, engine="calamine", dtype=dtypes)
-            else:
-                # Legacy .xls stays on xlrd (calamine .xls parity unverified here).
-                df = pd.read_excel(file_path, engine="xlrd", dtype=dtypes)
+            engine: Literal["calamine", "xlrd"] = (
+                "calamine" if file_path.lower().endswith(".xlsx") else "xlrd"
+            )
+            reason_col = cfg.COL_DOWNLOAD_REASON
+            df = pd.read_excel(
+                file_path,
+                engine=engine,
+                dtype=dtypes,
+                converters={reason_col: _encode_reason},
+            )
+            if reason_col in df.columns:
+                df[reason_col] = df[reason_col].str.decode("utf-8")
             all_dfs.append(df)
         except Exception as e:
             reason = _failure_reason(e)
