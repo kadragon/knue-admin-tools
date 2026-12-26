@@ -20,7 +20,7 @@ INPUT (xls*/xlsx files in DOWNLOAD_DIR)
 | `src/results.py` | `CheckerResult` — outcomes of completed checks and reasons for checks not run |
 | `src/hwpx_writer.py` | Fills the HWPX ledger template from checker outcomes |
 | `src/display.py` | Rich console output — tables, progress, summary panel |
-| `src/checkers/download_reason_checker.py` | Detects missing, invalid, or gibberish download reasons |
+| `src/checkers/download_reason_checker.py` | Flags suspicious download reasons (ignoring blank cells), high download totals, frequent downloads and downloads outside working hours or on weekends and public holidays |
 | `src/checkers/login_checker.py` | Detects suspicious IP switches and after-hours logins |
 | `src/checkers/personal_file_checker.py` | Detects access to other employees' personnel master records and bulk views or saves |
 | `src/checkers/ncmarm001_checker.py` | Detects permission grants by registrants outside the allowlist |
