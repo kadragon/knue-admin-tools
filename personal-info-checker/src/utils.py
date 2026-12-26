@@ -382,12 +382,7 @@ def _save_merged_excel(
 
 
 def zip_files_by_prefix(target_dir: str, prefix_list: list[str]) -> None:
-    """
-    Creates zip archives grouped by prefix.
-
-    The archive name is derived from the provided prefix when available,
-    falling back to the legacy filename-based heuristic otherwise.
-    """
+    """Publish each prefix's ZIP only after all matching workbooks are written."""
     files = [f for f in os.listdir(target_dir) if f.endswith(".xlsx")]
 
     for prefix in prefix_list:
@@ -396,15 +391,13 @@ def zip_files_by_prefix(target_dir: str, prefix_list: list[str]) -> None:
             print_zip_warning(prefix)
             continue
 
-        # Use the full prefix as the zip file name
-        # (e.g., "[붙임2] 코러스 사용자 접근 기록.zip")
-        group_name = prefix
-        zip_name = f"{group_name}.zip"
-        zip_path = os.path.join(target_dir, zip_name)
-
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
-            for filename in matched:
-                zipf.write(os.path.join(target_dir, filename), arcname=filename)
+        zip_name = f"{prefix}.zip"
+        with tempfile.TemporaryDirectory(dir=target_dir) as tmp:
+            staged = os.path.join(tmp, "archive.zip")
+            with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as zipf:
+                for filename in matched:
+                    zipf.write(os.path.join(target_dir, filename), arcname=filename)
+            os.replace(staged, os.path.join(target_dir, zip_name))
 
         print_zip_result(zip_name, len(matched))
 

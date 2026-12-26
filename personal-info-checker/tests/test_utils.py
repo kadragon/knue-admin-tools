@@ -6,6 +6,7 @@ Trace: SPEC-test-coverage-improvement-1, TEST-utils-1
 """
 
 import os
+import zipfile
 from datetime import datetime
 
 import openpyxl
@@ -530,20 +531,29 @@ class TestSaveFailureReason:
 
 
 class TestZipFilesByPrefix:
-    def test_zip_files_by_prefix(self, temp_dir, mocker):
-        mocker.patch("src.utils.print_zip_result")
-        mocker.patch("src.utils.print_zip_warning")
+    def test_zip_files_by_prefix(self, tmp_path):
+        files = {"[붙임2]file1.xlsx": b"first", "[붙임2]file2.xlsx": b"second"}
+        for name, data in files.items():
+            (tmp_path / name).write_bytes(data)
+        (tmp_path / "other.xlsx").touch()
 
-        # Create test files
-        save_dir = temp_dir
-        open(os.path.join(save_dir, "[붙임2]file1.xlsx"), "w").close()
-        open(os.path.join(save_dir, "[붙임2]file2.xlsx"), "w").close()
-        open(os.path.join(save_dir, "other.xlsx"), "w").close()
+        utils.zip_files_by_prefix(str(tmp_path), ["[붙임2"])
 
-        utils.zip_files_by_prefix(save_dir, ["[붙임2"])
+        with zipfile.ZipFile(tmp_path / "[붙임2.zip") as archive:
+            assert sorted(archive.namelist()) == sorted(files)
+            for name, data in files.items():
+                assert archive.read(name) == data
 
-        zip_path = os.path.join(save_dir, "[붙임2.zip")
-        assert os.path.exists(zip_path)
+    def test_zip_failure_leaves_no_partial_archive(self, tmp_path, mocker):
+        first = tmp_path / "report1.xlsx"
+        first.write_bytes(b"first")
+        # The second workbook disappears between listing and opening it.
+        mocker.patch("src.utils.os.listdir", return_value=[first.name, "report2.xlsx"])
+
+        with pytest.raises(FileNotFoundError):
+            utils.zip_files_by_prefix(str(tmp_path), ["report"])
+
+        assert not (tmp_path / "report.zip").exists()
 
     def test_zip_files_by_prefix_no_match(self, temp_dir, capsys):
         """Test zip_files_by_prefix when no files match prefix (lines 238-239)."""
