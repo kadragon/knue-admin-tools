@@ -149,6 +149,15 @@ class TestTextReplacement:
         assert "200,000" in xml
         assert "123,456" not in xml
 
+    def test_log_count_replacement_leaves_larger_numbers_intact(self, tmp_path):
+        xml = _SECTION0_XML.replace("</body>", "<p>1,123,456</p></body>")
+        template = _write_template(tmp_path / "count.hwpx", xml)
+
+        filled = _generate(tmp_path, template, log_count=7)
+
+        assert "<p>건수: 7</p>" in filled
+        assert "<p>1,123,456</p>" in filled
+
     def test_month_label_replacement(self, tmp_path, template_path):
         xml = _generate(tmp_path, template_path, prev_month="202604")
         assert "(2026년 4월) " in xml
@@ -293,6 +302,7 @@ class TestOutputValidity:
     ("old", "new", "problem"),
     [
         (_TEMPLATE_DATE, "2026. 5. 1.", "'2026. 4. 1.' 없음"),
+        (_TEMPLATE_LOG_COUNT, "1,123,456", "'123,456' 없음"),
         (_TEMPLATE_LOG_COUNT, "200,000", "'123,456' 없음"),
         (_TEMPLATE_MONTH_LABEL, "(2026년 4월) ", "'(2026년 3월) ' 없음"),
         (

@@ -44,6 +44,8 @@ def _month_text(yyyymm: str) -> str:
 _TEMPLATE_DATE = _date_text(date(2026, 4, 1))
 _TEMPLATE_LOG_COUNT = _count_text(123456)
 _TEMPLATE_MONTH = _month_text("202603")
+# Match the whole sample count, even when a larger count shares its digits.
+_RE_LOG_COUNT = re.compile(rf"(?<!\d,)(?<!\d){_TEMPLATE_LOG_COUNT}(?!\d|,\d)")
 
 # Regex that matches either form of each checkbox type
 _RE_NORMAL_ABNORMAL = re.compile(r"[☑□]정상 / [☑□] 비정상")
@@ -112,9 +114,11 @@ def _check_template(xml: str, filename: str) -> None:
     """Raise ValueError unless the template has every text and box to replace."""
     problems = [
         f"'{text}' 없음"
-        for text in (_TEMPLATE_DATE, _TEMPLATE_LOG_COUNT, _TEMPLATE_MONTH)
+        for text in (_TEMPLATE_DATE, _TEMPLATE_MONTH)
         if text not in xml
     ]
+    if not _RE_LOG_COUNT.search(xml):
+        problems.append(f"'{_TEMPLATE_LOG_COUNT}' 없음")
     for label, pattern, expected in (
         ("정상/비정상", _RE_NORMAL_ABNORMAL, len(_NORMAL_ABNORMAL_MAP)),
         ("유/무", _RE_YU_MU, len(_YU_MU_MAP)),
@@ -193,7 +197,7 @@ def generate_hwpx_report(
 
     # Step 2: Text replacements
     xml = xml.replace(_TEMPLATE_DATE, _date_text(inspection_date))
-    xml = xml.replace(_TEMPLATE_LOG_COUNT, _count_text(log_count))
+    xml = _RE_LOG_COUNT.sub(_count_text(log_count), xml)
     xml = xml.replace(_TEMPLATE_MONTH, _month_text(prev_month))
 
     # Step 3: Checkbox replacements - 정상/비정상
