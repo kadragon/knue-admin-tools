@@ -39,10 +39,11 @@ class TestMakeSaveDir:
         assert first == str(tmp_path / "202603")
         assert second == os.path.join(first, "run-002")
 
-    def test_reruns_never_reuse_an_existing_directory(self, tmp_path):
+    @pytest.mark.parametrize("report", ["report.zip", "ledger.hwpx"])
+    def test_reruns_never_reuse_an_existing_directory(self, tmp_path, report):
         month = tmp_path / "202603"
         month.mkdir()
-        (month / "report.zip").touch()
+        (month / report).touch()
         for index in (2, 3):
             path = utils.make_save_dir(str(tmp_path), "202603")
             assert path == str(month / f"run-{index:03d}")

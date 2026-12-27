@@ -765,7 +765,9 @@ def test_preserve_literal_download_reasons(tmp_path, sample_download_df, reason)
 def test_grouped_download_counts_keep_other_users_totals(
     write_source, sample_download_df
 ):
-    sample_download_df[cfg.COL_DOWNLOAD_COUNT] = ["1,000", 2]
+    sample_download_df = sample_download_df.iloc[[0, 1, 1, 1]].copy()
+    sample_download_df[cfg.COL_EMPLOYEE_ID] = ["emp1", "emp2", "emp2", "emp3"]
+    sample_download_df[cfg.COL_DOWNLOAD_COUNT] = ["1,000", 40, 60, 2]
     directory = write_source(
         cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX, sample_download_df
     )
@@ -778,4 +780,4 @@ def test_grouped_download_counts_keep_other_users_totals(
     assert result.outcomes[base, suffix]
     path = os.path.join(directory, cfg.finding_filename(base, suffix, "202309"))
     rows = pd.read_excel(path, engine="openpyxl")
-    assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["emp1"]
+    assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["emp1", "emp2", "emp2"]

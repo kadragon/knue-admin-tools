@@ -70,7 +70,10 @@ class TestRunCheck:
         # Excel reads numeric cols with blanks as float.
         monkeypatch.setenv("NCMARM001_AUTHORIZED_IDS", "10001234")
         df = pd.DataFrame(
-            {cfg.COL_REGISTRANT_ID: [10001234, 10005678, None], "권한명": ["A"] * 3}
+            {
+                cfg.COL_REGISTRANT_ID: [10001234, 10005678, 10005678, None],
+                "권한명": ["A", "B", "C", "D"],
+            }
         )
         download_dir = write_source(cfg.NCMARM001_FILE_PREFIX, df)
         save_dir = os.path.join(temp_dir, "out")
@@ -85,4 +88,9 @@ class TestRunCheck:
         rows = pd.read_excel(
             os.path.join(save_dir, finding), engine="openpyxl", dtype=str
         )
-        assert rows[cfg.COL_REGISTRANT_ID].fillna("").tolist() == ["10005678", ""]
+        assert rows[cfg.COL_REGISTRANT_ID].fillna("").tolist() == [
+            "10005678",
+            "10005678",
+            "",
+        ]
+        assert rows["권한명"].tolist() == ["B", "C", "D"]

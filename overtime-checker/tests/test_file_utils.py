@@ -73,6 +73,17 @@ def test_rerun_keeps_the_mode_of_a_writable_copy(folders):
     assert os.stat(copy).st_mode == before
 
 
+def test_newer_download_from_another_month_is_ignored(folders):
+    download, work = folders
+    _download(download, "current.xls", 1000)
+    _, previous = get_current_and_previous_month()
+    older_month = download / f"초과근무월집계_{previous}.xls"
+    older_month.write_text("previous")
+    os.utime(older_month, (2000, 2000))
+
+    assert _processed(download, work) == "current.xls"
+
+
 def test_newer_file_that_is_not_xls_is_ignored(folders):
     download, work = folders
     _download(download, "a.xls", 1000)
@@ -272,9 +283,11 @@ def test_run_uses_one_month_across_midnight(folders, monkeypatch, capsys):
     with patch("utils.date_utils.datetime") as clock:
         clock.timedelta = timedelta
         clock.date.today.side_effect = [date(2026, 12, 31), date(2027, 1, 1)]
-        main(str(download), str(work), "A")
+        main(str(download), str(work), "B, A")
 
-    assert "A | 34 | 20 |  1" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "B | ⚠️ 월집계에 이 성명의 행이 없습니다" in out
+    assert "A | 34 | 20 |  1" in out
     assert not (work / "202612").exists()
 
 

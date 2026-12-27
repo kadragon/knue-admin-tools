@@ -708,6 +708,28 @@ class TestRunCheck:
         assert len(result.outcomes) == 2
         assert len(result.not_run) == 1
 
+    def test_ip_report_includes_five_minute_switch_and_one_hour_gap(self, write_source):
+        # Two bursts exactly an hour apart share the first burst's fast-switch risk.
+        minutes = [0, 5, 20, 80, 95, 110]
+        start = pd.Timestamp("2026-05-06 09:00")
+        logins = pd.DataFrame(
+            {
+                cfg.COL_EMPLOYEE_ID: "E1",
+                cfg.COL_ACCESS_TIME: start + pd.to_timedelta(minutes, unit="min"),
+                cfg.COL_IP: [f"10.0.0.{i}" for i in range(1, 7)],
+            }
+        )
+        directory = write_source(cfg.LOGIN_LOG_FILE_PREFIX, logins)
+
+        lc.run_check(directory, directory, "202605")
+
+        name = cfg.finding_filename(
+            cfg.LOGIN_CHECK_REPORT_BASE, cfg.LOGIN_REPORT_IP_SWITCH_SUFFIX, "202605"
+        )
+        saved = pd.read_excel(Path(directory) / name, engine="openpyxl")
+        assert saved[cfg.COL_UNIQUE_IP_COUNT].tolist() == [6] * 6
+        assert saved[cfg.COL_RISK_LEVEL].tolist() == [cfg.RISK_MEDIUM] * 6
+
     def test_run_check_time_filters(self, temp_dir, mocker):
         """업무시간외 covers 23:00-06:59; 휴일 covers weekends and public holidays."""
         times = [

@@ -36,6 +36,19 @@ def test_official_data_table(tmp_path, capsys):
     assert "✓ 공문 데이터 생성 완료" in out
 
 
+def test_official_data_follows_reordered_columns(tmp_path, capsys):
+    path = tmp_path / "monthly.xlsx"
+    book = Workbook()
+    book.active.append(["출근근무일수", "성명", "초과근무인정시간"])
+    book.active.append([None] * 3)
+    book.active.append([19, "A", 32])
+    book.save(path)
+
+    generate_official_data(str(path), {"A": 3}, ["A"])
+
+    assert "A | 32 | 19 |  3" in capsys.readouterr().out
+
+
 def test_unparsable_monthly_values_warn_without_the_name(tmp_path, caplog):
     path = tmp_path / "초과근무월집계(202611).xlsx"
     book = Workbook()
