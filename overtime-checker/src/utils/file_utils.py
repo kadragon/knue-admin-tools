@@ -4,6 +4,9 @@ Contains utility functions for file system operations like finding, copying, and
 import os
 import shutil
 import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 
@@ -20,6 +23,20 @@ SOURCE_FILES = {
     "초과근무승인": (OVERTIME_APPROVAL_FILE_START, TARGET_OVERTIME_APPROVAL_FILENAME),
     "초과근무월집계": (OVERTIME_MONTHLY_AGGREGATE_FILE_START, TARGET_OVERTIME_MONTHLY_AGGREGATE_FILENAME),
 }
+
+
+@contextmanager
+def staged_output(path: str) -> Iterator[str]:
+    """Publish a complete file with one same-filesystem rename."""
+    folder, filename = os.path.split(path)
+    with TemporaryDirectory(dir=folder or ".") as staging:
+        temporary = os.path.join(staging, filename)
+        yield temporary
+        if os.path.exists(path):
+            if not os.access(path, os.W_OK):
+                raise PermissionError("기존 파일에 쓰기 권한이 없습니다.")
+            shutil.copymode(path, temporary)
+        os.replace(temporary, path)
 
 
 def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> str:
@@ -53,10 +70,11 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
     ]
     if downloads:
         save_path = os.path.join(work_dir, f"{target_filename}{prev_month}).xls")
-        # Versions before 0.1.4 also copied the mode, so the old copy may be read-only.
-        if os.path.exists(save_path) and not os.access(save_path, os.W_OK):
-            os.chmod(save_path, os.stat(save_path).st_mode | stat.S_IWUSR)
-        shutil.copyfile(max(downloads, key=os.path.getmtime), save_path)
+        with staged_output(save_path) as temporary:
+            shutil.copyfile(max(downloads, key=os.path.getmtime), temporary)
+            # Versions before 0.1.4 also copied the mode, so the old copy may be read-only.
+            if os.path.exists(save_path) and not os.access(save_path, os.W_OK):
+                os.chmod(save_path, os.stat(save_path).st_mode | stat.S_IWUSR)
         return save_path
 
     raise FileNotFoundError(f"No {file_type} file found for {now_month}")
@@ -94,7 +112,10 @@ def convert_xls_to_xlsx(xls_file: str) -> str:
 
     xlsx_file = os.path.splitext(xls_file)[0] + ".xlsx"
 
-    with pd.ExcelWriter(xlsx_file, engine="openpyxl") as writer:
+    with (
+        staged_output(xlsx_file) as temporary,
+        pd.ExcelWriter(temporary, engine="openpyxl") as writer,
+    ):
         df.to_excel(writer, index=False)
         # xlrd returns values. Keep text that openpyxl inferred as a formula or error.
         for row in writer.book.active.iter_rows():
@@ -105,19 +126,10 @@ def convert_xls_to_xlsx(xls_file: str) -> str:
     return xlsx_file
 
 
-def create_meal_expense_file(file_path: str) -> str:
-    """
-    Creates a copy of an overtime details file to be used as a meal expense file.
-
-    The new file is named by replacing "초과근무내역" (overtime details) with
-    "매식비" (meal expenses) in the original filename.
-
-    Args:
-        file_path (str): The path to the source overtime details file (usually .xlsx).
-
-    Returns:
-        str: The path to the newly created meal expense file.
-    """
+@contextmanager
+def create_meal_expense_file(file_path: str) -> Iterator[str]:
+    """Publish the review copy only after filtering and counting succeed."""
     folder, filename = os.path.split(file_path)
     review_name = filename.replace(TARGET_OVERTIME_APPROVAL_FILENAME, "매식비(", 1)
-    return shutil.copy(file_path, os.path.join(folder, review_name))
+    with staged_output(os.path.join(folder, review_name)) as temporary:
+        yield shutil.copy(file_path, temporary)

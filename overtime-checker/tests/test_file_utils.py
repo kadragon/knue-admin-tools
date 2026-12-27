@@ -210,6 +210,42 @@ def test_output_directory_is_preserved(tmp_path, monkeypatch, folder):
 
     converted = convert_xls_to_xlsx(str(source))
     assert Path(converted) == source.with_suffix(".xlsx")
-    review = create_meal_expense_file(converted)
-    assert Path(review) == parent / "매식비(202611).xlsx"
-    assert Path(review).read_bytes() == Path(converted).read_bytes()
+    review = parent / "매식비(202611).xlsx"
+    with create_meal_expense_file(converted) as temporary:
+        assert Path(temporary).read_bytes() == Path(converted).read_bytes()
+        assert not review.exists()
+    assert review.read_bytes() == Path(converted).read_bytes()
+
+
+def test_interrupted_copy_keeps_previous_download(folders, monkeypatch):
+    download, work = folders
+    _download(download, "a.xls", 1000)
+    copy = Path(find_target_excel_file("초과근무월집계", str(download), str(work)))
+
+    def fail_copy(source, destination):
+        Path(destination).write_bytes(b"partial")
+        raise OSError("disk full")
+
+    monkeypatch.setattr("shutil.copyfile", fail_copy)
+    with pytest.raises(OSError, match="disk full"):
+        find_target_excel_file("초과근무월집계", str(download), str(work))
+
+    assert copy.read_text() == "a.xls"
+    assert list(copy.parent.iterdir()) == [copy]
+
+
+def test_failed_conversion_keeps_previous_workbook(tmp_path, monkeypatch):
+    converted = tmp_path / "copy.xlsx"
+    converted.write_bytes(b"previous workbook")
+    monkeypatch.setattr(pd, "read_excel", lambda *a, **kw: pd.DataFrame({"ID": [1]}))
+
+    def fail_write(frame, writer, **kwargs):
+        writer.book.create_sheet()
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pd.DataFrame, "to_excel", fail_write)
+    with pytest.raises(OSError, match="disk full"):
+        convert_xls_to_xlsx(str(tmp_path / "copy.xls"))
+
+    assert converted.read_bytes() == b"previous workbook"
+    assert list(tmp_path.iterdir()) == [converted]

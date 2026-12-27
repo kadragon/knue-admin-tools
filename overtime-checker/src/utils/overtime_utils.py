@@ -17,22 +17,22 @@ console = get_console()
 
 def process_overtime_approval(overtime_xlsx: str) -> Dict[str, int]:
     """Filter the review copy and count the same rows for the official report."""
-    review_file = create_meal_expense_file(overtime_xlsx)
-    console.print("[green]✓[/green] 초과근무 검토 완료")
+    with create_meal_expense_file(overtime_xlsx) as review_file:
+        console.print("[green]✓[/green] 초과근무 검토 완료")
 
-    book = openpyxl.load_workbook(review_file)
-    sheet = book[book.sheetnames[0]]
-    meal_column = next((cell.column for cell in sheet[1] if cell.value == "매식비"), None)
-    if meal_column is None:
-        print("❌ '매식비'라는 헤더가 없습니다.")
-    else:
-        for row in range(sheet.max_row, 1, -1):
-            if sheet.cell(row, meal_column).value == "X":
-                sheet.delete_rows(row)
-        book.save(review_file)
-    console.print("[green]✓[/green] 초과근무 조교 / 사전보고 등 검토 완료")
+        book = openpyxl.load_workbook(review_file)
+        sheet = book[book.sheetnames[0]]
+        meal_column = next((cell.column for cell in sheet[1] if cell.value == "매식비"), None)
+        if meal_column is None:
+            print("❌ '매식비'라는 헤더가 없습니다.")
+        else:
+            for row in range(sheet.max_row, 1, -1):
+                if sheet.cell(row, meal_column).value == "X":
+                    sheet.delete_rows(row)
+            book.save(review_file)
+        console.print("[green]✓[/green] 초과근무 조교 / 사전보고 등 검토 완료")
 
-    counts = _count_by_name(sheet)
+        counts = _count_by_name(sheet)
     console.print("[green]✓[/green] 초과근무 월집계 파일 생성 완료")
     return counts
 

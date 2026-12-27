@@ -53,3 +53,23 @@ def test_counts_follow_approval_headers(tmp_path, caplog, compact):
 
     assert process_overtime_approval(str(source)) == {"A": 1}
     assert not caplog.records
+
+
+def test_failed_review_never_publishes_unfiltered_rows(tmp_path, monkeypatch):
+    source = tmp_path / "초과근무내역(202611).xlsx"
+    review = tmp_path / "매식비(202611).xlsx"
+    book = Workbook()
+    book.active.append(["성명", "매식비", "일자"])
+    book.active.append(["A", "X", datetime(2026, 11, 1)])
+    book.save(source)
+    review.write_bytes(b"previous review")
+
+    def fail_save(self, path):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Workbook, "save", fail_save)
+    with pytest.raises(OSError, match="disk full"):
+        process_overtime_approval(str(source))
+
+    assert review.read_bytes() == b"previous review"
+    assert set(tmp_path.iterdir()) == {source, review}
