@@ -144,6 +144,8 @@ def _enrich_with_access_log_summary(
     access_times = result[cfg.COL_ACCESS_TIME].values
 
     for i in range(len(result)):
+        if pd.isna(emp_ids[i]):
+            continue
         emp_id = str(emp_ids[i])
         if emp_id not in grouped:
             continue

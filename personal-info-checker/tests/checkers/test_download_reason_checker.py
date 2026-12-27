@@ -781,3 +781,23 @@ def test_grouped_download_counts_keep_other_users_totals(
     path = os.path.join(directory, cfg.finding_filename(base, suffix, "202309"))
     rows = pd.read_excel(path, engine="openpyxl")
     assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["emp1", "emp2", "emp2"]
+
+
+def test_blank_id_does_not_inherit_literal_nan_access(
+    write_source, sample_download_df, sample_personal_access_df
+):
+    access = sample_personal_access_df.head(1).copy()
+    access[cfg.COL_EMPLOYEE_ID] = "nan"
+    write_source(cfg.PERSONAL_INFO_ACCESS_LOG_PREFIX, access)
+    sample_download_df[cfg.COL_EMPLOYEE_ID] = [None, "nan"]
+    sample_download_df[cfg.COL_ACCESS_TIME] = datetime(2023, 9, 1, 10, 1)
+    directory = write_source(
+        cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX, sample_download_df
+    )
+
+    drc.run_check(directory, directory, "202309")
+
+    merged = Path(directory) / f"{cfg.DOWNLOAD_REASON_REPORT_BASE}_202309.xlsx"
+    rows = pd.read_excel(merged, engine="openpyxl", keep_default_na=False)
+    assert rows.at[0, cfg.COL_ACCESS_LOG_SUMMARY] == ""
+    assert rows.at[1, cfg.COL_ACCESS_LOG_SUMMARY] == "[5분이내] 인사마스터"
