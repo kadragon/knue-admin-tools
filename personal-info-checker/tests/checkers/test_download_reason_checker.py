@@ -760,3 +760,22 @@ def test_preserve_literal_download_reasons(tmp_path, sample_download_df, reason)
     path = tmp_path / cfg.finding_filename(base, suffix, "202309")
     rows = pd.read_excel(path, engine="openpyxl", keep_default_na=False)
     assert rows[cfg.COL_DOWNLOAD_REASON].tolist() == [reason]
+
+
+def test_grouped_download_counts_keep_other_users_totals(
+    write_source, sample_download_df
+):
+    sample_download_df[cfg.COL_DOWNLOAD_COUNT] = ["1,000", 2]
+    directory = write_source(
+        cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX, sample_download_df
+    )
+
+    result = drc.run_check(directory, directory, "202309")
+
+    base = cfg.DOWNLOAD_REASON_REPORT_BASE
+    suffix = cfg.DOWNLOAD_REASON_HIGH_DOWNLOAD_COUNT_SUFFIX
+    assert not result.not_run
+    assert result.outcomes[base, suffix]
+    path = os.path.join(directory, cfg.finding_filename(base, suffix, "202309"))
+    rows = pd.read_excel(path, engine="openpyxl")
+    assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["emp1"]
