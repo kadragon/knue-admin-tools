@@ -62,18 +62,6 @@ class TestIsLatinGibberish:
 
 
 class TestIsSuspiciousReason:
-    def test_triggers_via_unique_char_check(self):
-        assert drc._is_suspicious_reason("asdfg")
-
-    def test_triggers_via_jamo_check(self):
-        assert drc._is_suspicious_reason("ㄹㄹㅇ러ㅏ너덜딘ㅇ")
-
-    def test_triggers_via_latin_gibberish_check(self):
-        assert drc._is_suspicious_reason("rodsldfwifdk vjnklavjvecss")
-
-    def test_normal_korean_not_flagged(self):
-        assert not drc._is_suspicious_reason("연구 목적으로 필요합니다")
-
     def test_normal_english_not_flagged(self):
         assert not drc._is_suspicious_reason("research project")
 

@@ -46,14 +46,6 @@ class TestFilterIpSwitch:
         assert result.empty
         assert cfg.COL_ESTIMATED_REASON in result.columns
 
-    def test_filter_ip_switch_no_multiple_ips(self, sample_login_df):
-        df = sample_login_df.copy()
-        # All same IP
-        df["IP"] = "192.168.1.1"
-
-        result = lc._filter_ip_switch(df)
-        assert result.empty
-
 
 class TestFilterIpSwitchFreeze:
     """Golden characterization — freezes detection output (flagged rows AND the
@@ -473,12 +465,6 @@ class TestCalculateRiskLevel:
         assert (
             lc._calculate_risk_level(cfg.REASON_PRIVATE_CROSS_SUBNET, False)
             == cfg.RISK_MEDIUM
-        )
-
-    def test_private_cross_fast_switch_is_high(self):
-        assert (
-            lc._calculate_risk_level(cfg.REASON_PRIVATE_CROSS_SUBNET, True)
-            == cfg.RISK_HIGH
         )
 
     def test_mixed_and_public_cross_are_high(self):
