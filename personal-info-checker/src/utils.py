@@ -10,8 +10,9 @@ import re
 import tempfile
 import unicodedata
 import zipfile
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -124,6 +125,26 @@ def _apply_korus_style(ws: Worksheet) -> None:
             )
 
 
+_INSPECTION_DATE: ContextVar[datetime | None] = ContextVar(
+    "inspection_date", default=None
+)
+
+
+@contextmanager
+def inspection_clock() -> Iterator[None]:
+    """Use one date for input selection, output names and the inspection ledger."""
+    token = _INSPECTION_DATE.set(datetime.today())
+    try:
+        yield
+    finally:
+        _INSPECTION_DATE.reset(token)
+
+
+def inspection_today() -> datetime:
+    """Return the inspection start date, or today for standalone checker calls."""
+    return _INSPECTION_DATE.get() or datetime.today()
+
+
 def get_prev_month_yyyymm() -> str:
     """
     Calculates the previous month from the current date and returns it as a
@@ -132,7 +153,7 @@ def get_prev_month_yyyymm() -> str:
     Returns:
         str: The previous month in 'YYYYMM' format.
     """
-    today = datetime.today()
+    today = inspection_today()
     prev_month_date = today - relativedelta(months=1)
     return prev_month_date.strftime("%Y%m")
 
@@ -386,7 +407,7 @@ def load_source(
     Raises:
         SourceError: If the files are missing, unreadable, or cannot be parsed.
     """
-    month_prefix = f"{file_prefix}{datetime.today().strftime('%Y%m')}"
+    month_prefix = f"{file_prefix}{inspection_today():%Y%m}"
     key = (download_dir, month_prefix, id_column)
     if key not in _SOURCE_CACHE:
         try:
