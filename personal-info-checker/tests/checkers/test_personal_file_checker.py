@@ -268,3 +268,13 @@ def test_hr_master_matches_only_the_requested_parameter(sample_personal_access_d
     findings = pfc._filter_by_job_master_exclude_detail_id(rows)
 
     assert findings[cfg.COL_EMPLOYEE_ID].tolist() == ["emp2"]
+
+
+@pytest.mark.parametrize("prefix", ["조회조건:", "a=1&amp;"])
+def test_hr_master_parameter_after_detail_separator(sample_personal_access_df, prefix):
+    rows = sample_personal_access_df.head(1).copy()
+    rows[cfg.COL_DETAIL_CONTENT] = prefix + "sklstfNo=other"
+
+    findings = pfc._filter_by_job_master_exclude_detail_id(rows)
+
+    assert findings[cfg.COL_EMPLOYEE_ID].tolist() == ["emp1"]
