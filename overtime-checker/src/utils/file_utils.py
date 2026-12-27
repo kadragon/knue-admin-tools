@@ -6,7 +6,8 @@ import shutil
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
-from tempfile import TemporaryDirectory
+from pathlib import Path
+from uuid import uuid4
 
 import pandas as pd
 
@@ -28,15 +29,19 @@ SOURCE_FILES = {
 @contextmanager
 def staged_output(path: str) -> Iterator[str]:
     """Publish a complete file with one same-filesystem rename."""
-    folder, filename = os.path.split(path)
-    with TemporaryDirectory(dir=folder or ".") as staging:
-        temporary = os.path.join(staging, filename)
-        yield temporary
-        if os.path.exists(path):
-            if not os.access(path, os.W_OK):
+    destination = Path(path).resolve()
+    # Create a sibling so new files inherit the destination folder's defaults.
+    temporary = destination.with_name(f".{uuid4().hex}{Path(path).suffix}")
+    temporary.touch(exist_ok=False)
+    try:
+        yield str(temporary)
+        if destination.exists():
+            if not os.access(destination, os.W_OK):
                 raise PermissionError("기존 파일에 쓰기 권한이 없습니다.")
-            shutil.copymode(path, temporary)
-        os.replace(temporary, path)
+            shutil.copymode(destination, temporary)
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def find_target_excel_file(
