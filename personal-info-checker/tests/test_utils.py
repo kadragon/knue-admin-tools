@@ -31,6 +31,14 @@ class TestGetPrevMonthYyyymm:
 
 
 class TestMakeSaveDir:
+    def test_overlapping_first_runs_reserve_distinct_directories(self, tmp_path):
+        first = utils.make_save_dir(str(tmp_path), "202603")
+        # The second run starts before the first has published a workbook.
+        second = utils.make_save_dir(str(tmp_path), "202603")
+
+        assert first == str(tmp_path / "202603")
+        assert second == os.path.join(first, "run-002")
+
     def test_reruns_never_reuse_an_existing_directory(self, tmp_path):
         month = tmp_path / "202603"
         month.mkdir()
@@ -767,3 +775,69 @@ def test_empty_export_and_blank_cell_do_not_hide_a_header(tmp_path, sample_login
 
     assert result.not_run == []
     assert len(result.outcomes) == 3
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        ["20261224140000", "20261225150005"],
+        [20261224140000, 20261225150005],
+        ["2026-12-24 14:00", "2026-12-25 15:00:05"],
+    ],
+)
+def test_access_times_keep_calendar_dates_and_precision(tmp_path, times):
+    pd.DataFrame({"교번": ["A", "B"], "접근일시": times}).to_excel(
+        tmp_path / "times.xlsx", index=False
+    )
+
+    rows = utils._merge_and_preprocess_files(["times.xlsx"], str(tmp_path))
+
+    assert rows[cfg.COL_ACCESS_TIME].tolist() == [
+        datetime(2026, 12, 24, 14),
+        datetime(2026, 12, 25, 15, 0, 5),
+    ]
+
+
+@pytest.mark.parametrize("column", ["교직원ID", "교번", "신분번호", "등록자신분번호"])
+def test_literal_ids_are_not_missing_values(tmp_path, column):
+    pd.DataFrame({column: ["NA", "NULL", None], "row": [1, 2, 3]}).to_excel(
+        tmp_path / "ids.xlsx", index=False
+    )
+    key = column if column == cfg.COL_REGISTRANT_ID else cfg.COL_EMPLOYEE_ID
+
+    rows = utils._merge_and_preprocess_files(["ids.xlsx"], str(tmp_path), key)
+
+    assert rows[key].dropna().tolist() == ["NA", "NULL"]
+    assert pd.isna(rows[key].iloc[2])
+
+
+@pytest.mark.parametrize("ascending", [False, True])
+def test_day_first_access_dates_use_one_order_for_the_column(tmp_path, ascending):
+    times = ["25/12/2026 10:00", "05/12/2026 10:00"]
+    if ascending:
+        times.reverse()
+    pd.DataFrame({"교번": ["A", "B"], "일시": times}).to_excel(
+        tmp_path / "times.xlsx", index=False
+    )
+
+    rows = utils._merge_and_preprocess_files(["times.xlsx"], str(tmp_path))
+
+    expected = [datetime(2026, 12, 25, 10), datetime(2026, 12, 5, 10)]
+    assert rows[cfg.COL_ACCESS_TIME].tolist() == (
+        expected[::-1] if ascending else expected
+    )
+
+
+@pytest.mark.parametrize("blank", [None, " "])
+def test_mixed_access_time_precision_with_blank_rows(tmp_path, blank):
+    times = ["2026-12-01 10:00:00", blank, "2026-12-01 10:01"]
+    pd.DataFrame({"교번": ["A", "B", "C"], "일시": times}).to_excel(
+        tmp_path / "times.xlsx", index=False
+    )
+
+    rows = utils._merge_and_preprocess_files(["times.xlsx"], str(tmp_path))
+
+    assert rows[cfg.COL_ACCESS_TIME].dropna().tolist() == [
+        datetime(2026, 12, 1, 10),
+        datetime(2026, 12, 1, 10, 1),
+    ]

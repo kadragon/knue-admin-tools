@@ -256,3 +256,25 @@ class TestRunCheck:
         )
         assert rows[cfg.COL_EMPLOYEE_ID].tolist() == ["1002"]
         assert rows[cfg.COL_DETAIL_CONTENT].tolist() == ["sklstfNo=1001"]
+
+
+def test_hr_master_matches_only_the_requested_parameter(sample_personal_access_df):
+    rows = sample_personal_access_df.iloc[:2].copy()
+    rows[cfg.COL_DETAIL_CONTENT] = [
+        "prev_sklstfNo=other&sklstfNo=emp1",
+        "master?sklstfNo=emp2&sklstfNo=other",
+    ]
+
+    findings = pfc._filter_by_job_master_exclude_detail_id(rows)
+
+    assert findings[cfg.COL_EMPLOYEE_ID].tolist() == ["emp2"]
+
+
+@pytest.mark.parametrize("prefix", ["조회조건:", "a=1&amp;"])
+def test_hr_master_parameter_after_detail_separator(sample_personal_access_df, prefix):
+    rows = sample_personal_access_df.head(1).copy()
+    rows[cfg.COL_DETAIL_CONTENT] = prefix + "sklstfNo=other"
+
+    findings = pfc._filter_by_job_master_exclude_detail_id(rows)
+
+    assert findings[cfg.COL_EMPLOYEE_ID].tolist() == ["emp1"]

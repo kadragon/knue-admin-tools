@@ -15,7 +15,6 @@ import importlib
 import os
 import pkgutil
 from dataclasses import replace
-from datetime import datetime
 from types import ModuleType
 
 from dotenv import load_dotenv
@@ -36,7 +35,10 @@ from .utils import (
     SourceError,
     clear_source_cache,
     get_prev_month_yyyymm,
+    inspection_clock,
+    inspection_today,
     make_save_dir,
+    release_save_dir,
     zip_files_by_prefix,
 )
 
@@ -139,7 +141,7 @@ def _run_inspection(
             generate_hwpx_report(
                 template_path=template_path,
                 output_path=output_path,
-                inspection_date=datetime.today(),
+                inspection_date=inspection_today(),
                 log_count=result.record_count,
                 prev_month=prev_month_str,
                 outcomes=result.outcomes,
@@ -152,6 +154,7 @@ def _run_inspection(
     print_summary(reports_save_dir, result.record_count, result.not_run, failed_outputs)
 
 
+@inspection_clock()
 def main() -> None:
     """
     Main function to execute the data inspection process.
@@ -180,7 +183,11 @@ def main() -> None:
 
     prev_month_str = get_prev_month_yyyymm()
     reports_save_dir = make_save_dir(base_save_dir, prev_month_str)
-    _run_inspection(download_dir, reports_save_dir, prev_month_str)
+    try:
+        _run_inspection(download_dir, reports_save_dir, prev_month_str)
+    finally:
+        if reports_save_dir == os.path.join(base_save_dir, prev_month_str):
+            release_save_dir(reports_save_dir)
 
 
 if __name__ == "__main__":

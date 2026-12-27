@@ -21,7 +21,7 @@ from ..display import print_checker_header
 from ..results import CheckerResult
 from ..utils import CheckSpec, load_source, run_pipeline, source_columns
 
-_SKLSTF_PATTERN = re.compile(r"sklstfNo=([^&]*)")
+_SKLSTF_PATTERN = re.compile(r"(?<!\w)sklstfNo=([^&]*)")
 
 
 def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:

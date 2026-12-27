@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 import src.config as cfg
-from src.utils import _apply_korus_style
+from src import utils
 
 RNG = np.random.default_rng(42)
 
@@ -101,33 +101,20 @@ def bench_read(df: pd.DataFrame, tmp: str, store: dict[str, float]) -> None:
 
 
 def bench_write(df: pd.DataFrame, tmp: str, store: dict[str, float]) -> None:
-    print("\n[WRITE] styled save: current 4-step vs decomposed + xlsxwriter")
-    import openpyxl
+    print("\n[WRITE] styled save: current writer vs xlsxwriter")
     path = os.path.join(tmp, "write_probe.xlsx")
-
-    # Decompose the CURRENT save_excel_with_autofit into its 4 internal steps.
-    with timed("1. df.to_excel(openpyxl)", store):
-        df.to_excel(path, index=False)
-    with timed("2. openpyxl.load_workbook  [full reparse]", store):
-        wb = openpyxl.load_workbook(path)
-    ws = wb.active
-    with timed("3. _apply_korus_style  [2x per-cell loop]", store):
-        _apply_korus_style(ws)
-    with timed("4. wb.save", store):
-        wb.save(path)
-    store["CURRENT write total"] = (
-        store["1. df.to_excel(openpyxl)"]
-        + store["2. openpyxl.load_workbook  [full reparse]"]
-        + store["3. _apply_korus_style  [2x per-cell loop]"]
-        + store["4. wb.save"]
-    )
-    print(f"  {'== CURRENT write total':<46} "
-          f"{store['CURRENT write total']*1000:>10.1f} ms")
+    with timed("CURRENT write total", store):
+        utils.save_excel_with_autofit(df, path)
 
     # Proposed: single-pass xlsxwriter with vectorized column widths.
     path2 = os.path.join(tmp, "write_probe_xlsx.xlsx")
-    with timed("PROPOSED single-pass xlsxwriter", store):
-        _write_xlsxwriter_styled(df, path2)
+    try:
+        with timed("PROPOSED single-pass xlsxwriter", store):
+            _write_xlsxwriter_styled(df, path2)
+    except ModuleNotFoundError as exc:
+        if exc.name != "xlsxwriter":
+            raise
+        print("  xlsxwriter comparison skipped (optional package not installed)")
 
 
 def _write_xlsxwriter_styled(df: pd.DataFrame, path: str) -> None:

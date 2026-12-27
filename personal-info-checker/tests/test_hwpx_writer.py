@@ -149,6 +149,15 @@ class TestTextReplacement:
         assert "200,000" in xml
         assert "123,456" not in xml
 
+    def test_log_count_replacement_leaves_larger_numbers_intact(self, tmp_path):
+        xml = _SECTION0_XML.replace("</body>", "<p>1,123,456</p></body>")
+        template = _write_template(tmp_path / "count.hwpx", xml)
+
+        filled = _generate(tmp_path, template, log_count=7)
+
+        assert "<p>건수: 7</p>" in filled
+        assert "<p>1,123,456</p>" in filled
+
     def test_month_label_replacement(self, tmp_path, template_path):
         xml = _generate(tmp_path, template_path, prev_month="202604")
         assert "(2026년 4월) " in xml
@@ -293,6 +302,7 @@ class TestOutputValidity:
     ("old", "new", "problem"),
     [
         (_TEMPLATE_DATE, "2026. 5. 1.", "'2026. 4. 1.' 없음"),
+        (_TEMPLATE_LOG_COUNT, "1,123,456", "'123,456' 없음"),
         (_TEMPLATE_LOG_COUNT, "200,000", "'123,456' 없음"),
         (_TEMPLATE_MONTH_LABEL, "(2026년 4월) ", "'(2026년 3월) ' 없음"),
         (
@@ -396,7 +406,7 @@ def test_ledger_shows_the_inspection_date_and_month(tmp_path, template_path, moc
     output = tmp_path / "reports"
     output.mkdir()
     Path(template_path).rename(tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx")
-    mocker.patch.object(main, "datetime").today.return_value = datetime(2026, 11, 5, 9)
+    mocker.patch("src.utils.datetime").today.return_value = datetime(2026, 11, 5, 9)
     mocker.patch.object(
         main, "discover_and_run_checkers", return_value=CheckerResult(1234567)
     )
@@ -439,3 +449,26 @@ def test_unperformed_checks_leave_ledger_boxes_blank(tmp_path, template_path, so
     xml = _read_section_xml(output / f"{cfg.HWPX_REPORT_BASE}_202603.hwpx")
     assert dict(enumerate(_find_normal_abnormal(xml))) == expected
     assert _find_yu_mu(xml) == [YU_MU_BLANK] * 4
+
+
+def test_inspection_keeps_start_date_across_new_year(
+    tmp_path, template_path, mocker, monkeypatch, sample_login_df, sample_download_df
+):
+    output = tmp_path / "reports"
+    monkeypatch.setenv("DOWNLOAD_DIR", str(tmp_path))
+    monkeypatch.setenv("SAVE_DIR", str(output))
+    Path(template_path).rename(tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx")
+    sample_login_df.to_excel(tmp_path / f"{cfg.LOGIN_LOG_FILE_PREFIX}202612.xlsx")
+    prefix = cfg.PERSONAL_INFO_DOWNLOAD_REASON_PREFIX
+    sample_download_df.to_excel(tmp_path / f"{prefix}202612.xlsx")
+    sample_download_df.head(1).to_excel(tmp_path / f"{prefix}202701.xlsx")
+
+    start = datetime(2026, 12, 31, 23, 59)
+    midnight = datetime(2027, 1, 1)
+    mocker.patch("src.utils.datetime").today.side_effect = [start] + [midnight] * 6
+    main.main()
+
+    ledger = output / "202611" / f"{cfg.HWPX_REPORT_BASE}_202611.hwpx"
+    xml = _read_section_xml(ledger)
+    assert "<p>건수: 5</p>" in xml
+    assert "<p>점검일: 2026. 12. 31.</p>" in xml

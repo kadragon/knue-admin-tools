@@ -320,9 +320,18 @@ def _filter_high_download_users(df: pd.DataFrame) -> pd.DataFrame:
     if cfg.COL_DOWNLOAD_COUNT not in source_columns(df):
         raise ValueError(f"'{cfg.COL_DOWNLOAD_COUNT}' 컬럼을 찾을 수 없습니다.")
 
-    download_sum_per_user = df.groupby(cfg.COL_EMPLOYEE_ID)[
-        cfg.COL_DOWNLOAD_COUNT
-    ].sum()
+    counts = df[cfg.COL_DOWNLOAD_COUNT]
+    if not pd.api.types.is_numeric_dtype(counts):
+        text = counts.astype("str").str.strip()
+        grouped = text.str.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+")
+        text = text.where(~grouped, text.str.replace(",", "", regex=False))
+        try:
+            counts = pd.to_numeric(text)
+        except ValueError as e:
+            raise ValueError(
+                f"'{cfg.COL_DOWNLOAD_COUNT}' 값을 숫자로 읽지 못했습니다."
+            ) from e
+    download_sum_per_user = counts.groupby(df[cfg.COL_EMPLOYEE_ID]).sum()
     target_users = download_sum_per_user[
         download_sum_per_user >= cfg.DOWNLOAD_COUNT_THRESHOLD
     ].index

@@ -10,10 +10,13 @@ import re
 import tempfile
 import unicodedata
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import Literal
 
 import holidays
@@ -123,6 +126,26 @@ def _apply_korus_style(ws: Worksheet) -> None:
             )
 
 
+_INSPECTION_DATE: ContextVar[datetime | None] = ContextVar(
+    "inspection_date", default=None
+)
+
+
+@contextmanager
+def inspection_clock() -> Iterator[None]:
+    """Use one date for input selection, output names and the inspection ledger."""
+    token = _INSPECTION_DATE.set(datetime.today())
+    try:
+        yield
+    finally:
+        _INSPECTION_DATE.reset(token)
+
+
+def inspection_today() -> datetime:
+    """Return the inspection start date, or today for standalone checker calls."""
+    return _INSPECTION_DATE.get() or datetime.today()
+
+
 def get_prev_month_yyyymm() -> str:
     """
     Calculates the previous month from the current date and returns it as a
@@ -131,7 +154,7 @@ def get_prev_month_yyyymm() -> str:
     Returns:
         str: The previous month in 'YYYYMM' format.
     """
-    today = datetime.today()
+    today = inspection_today()
     prev_month_date = today - relativedelta(months=1)
     return prev_month_date.strftime("%Y%m")
 
@@ -142,11 +165,18 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
     if not os.path.exists(month_dir):
         os.makedirs(month_dir, exist_ok=True)
         print(f"폴더 생성: {month_dir}")
-    if not any(
-        name.lower().endswith((".xlsx", ".zip", ".hwpx")) or name.startswith("run-")
-        for name in os.listdir(month_dir)
-    ):
-        return month_dir
+    if not any(name.startswith("run-") for name in os.listdir(month_dir)):
+        # Reserve the first run before checking for existing reports. A previous
+        # owner may have published them just before releasing the reservation.
+        marker = Path(month_dir, ".run-001")
+        with suppress(FileExistsError):
+            marker.touch(exist_ok=False)
+            if not any(
+                name.lower().endswith((".xlsx", ".zip", ".hwpx"))
+                for name in os.listdir(month_dir)
+            ):
+                return month_dir
+            marker.unlink()
     index = 2
     while True:
         run_dir = os.path.join(month_dir, f"run-{index:03d}")
@@ -155,6 +185,11 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
             return run_dir
         except FileExistsError:
             index += 1
+
+
+def release_save_dir(save_dir: str) -> None:
+    """Release the first run's reservation, including after an empty inspection."""
+    Path(save_dir, ".run-001").unlink(missing_ok=True)
 
 
 def _unique_sheet_name(name: str, used: set[str]) -> str:
@@ -271,9 +306,9 @@ def _standardize_headers(df: pd.DataFrame, id_column: str) -> pd.DataFrame:
     return df
 
 
-def _encode_reason(value: object) -> bytes | None:
+def _encode_text(value: object) -> bytes | None:
     # Pandas applies its missing-text list even after a str converter. Bytes
-    # protect literal reasons such as "N/A" without changing other columns.
+    # protect literal IDs and reasons such as "NA" without changing other columns.
     if pd.isna(value) or value == "":
         return None
     return str(value).encode("utf-8")
@@ -284,13 +319,15 @@ def _merge_and_preprocess_files(
 ) -> pd.DataFrame:
     """Reads the list of Excel files, merges them into a single DataFrame,
     and preprocesses it."""
-    # Numeric inference loses leading zeros in IDs.
-    text_columns = (
+    # Numeric inference drops leading zeros in IDs and turns compact dates
+    # into integers that to_datetime would interpret as Unix nanoseconds.
+    time_columns = (cfg.COL_ACCESS_TIME, *cfg.COLUMN_ALIASES[cfg.COL_ACCESS_TIME])
+    literal_columns = (
+        cfg.COL_DOWNLOAD_REASON,
         cfg.COL_EMPLOYEE_ID,
         *cfg.COLUMN_ALIASES[cfg.COL_EMPLOYEE_ID],
         cfg.COL_REGISTRANT_ID,
     )
-    dtypes = dict.fromkeys(text_columns, str)
     all_dfs = []
     for file_name in excel_files:
         file_path = os.path.join(download_dir, file_name)
@@ -298,15 +335,19 @@ def _merge_and_preprocess_files(
             engine: Literal["calamine", "xlrd"] = (
                 "calamine" if file_path.lower().endswith(".xlsx") else "xlrd"
             )
-            reason_col = cfg.COL_DOWNLOAD_REASON
             df = pd.read_excel(
                 file_path,
                 engine=engine,
-                dtype=dtypes,
-                converters={reason_col: _encode_reason},
+                dtype=dict.fromkeys(time_columns, str),
+                converters=dict.fromkeys(literal_columns, _encode_text),
             )
-            if reason_col in df.columns:
-                df[reason_col] = df[reason_col].str.decode("utf-8")
+            for col in literal_columns:
+                if col in df.columns:
+                    df[col] = df[col].map(
+                        lambda value: (
+                            value.decode("utf-8") if isinstance(value, bytes) else value
+                        )
+                    )
             all_dfs.append(df)
         except Exception as e:
             reason = _failure_reason(e)
@@ -326,8 +367,24 @@ def _merge_and_preprocess_files(
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
     if cfg.COL_ACCESS_TIME in merged_df.columns:
         try:
-            merged_df[cfg.COL_ACCESS_TIME] = pd.to_datetime(
+            times = (
                 merged_df[cfg.COL_ACCESS_TIME]
+                .astype("str")
+                .str.strip()
+                .replace("", None)
+            )
+            # Parse varying precision per cell only for year-first dates.
+            # Otherwise infer one day/month order for the entire column.
+            year_first = times.dropna().str.match(r"^\d{4}[-./]?\d").all()
+            # A day above 12 disambiguates earlier rows such as 05/12.
+            day_first = (
+                not year_first
+                and times.str.match(
+                    r"^(?:1[3-9]|2[0-9]|3[01])[-./]\d{1,2}[-./]\d{4}"
+                ).any()
+            )
+            merged_df[cfg.COL_ACCESS_TIME] = pd.to_datetime(
+                times, format="mixed" if year_first else None, dayfirst=bool(day_first)
             )
         except Exception as e:
             raise ValueError(
@@ -376,7 +433,7 @@ def load_source(
     Raises:
         SourceError: If the files are missing, unreadable, or cannot be parsed.
     """
-    month_prefix = f"{file_prefix}{datetime.today().strftime('%Y%m')}"
+    month_prefix = f"{file_prefix}{inspection_today():%Y%m}"
     key = (download_dir, month_prefix, id_column)
     if key not in _SOURCE_CACHE:
         try:
