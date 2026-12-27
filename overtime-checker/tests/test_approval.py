@@ -48,6 +48,7 @@ def test_counts_follow_approval_headers(tmp_path, caplog, compact):
         headers += ["ID", "기타", "부서", "코드", "구분"]
         row += [1, None, "B", None, "C"]
     book.active.append(headers)
+    book.active.append(["B", "X", datetime(2026, 11, 1)])
     book.active.append(row)
     book.save(source)
 
