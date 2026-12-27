@@ -367,10 +367,15 @@ def _merge_and_preprocess_files(
     # 표준화된 "접속일시" 컬럼이 존재하면 datetime으로 변환
     if cfg.COL_ACCESS_TIME in merged_df.columns:
         try:
-            times = merged_df[cfg.COL_ACCESS_TIME]
+            times = (
+                merged_df[cfg.COL_ACCESS_TIME]
+                .astype("str")
+                .str.strip()
+                .replace("", None)
+            )
             # Parse varying precision per cell only for year-first dates.
             # Otherwise infer one day/month order for the entire column.
-            year_first = times.astype("str").str.match(r"^\d{4}[-./]?\d").all()
+            year_first = times.dropna().str.match(r"^\d{4}[-./]?\d").all()
             merged_df[cfg.COL_ACCESS_TIME] = pd.to_datetime(
                 times, format="mixed" if year_first else None
             )

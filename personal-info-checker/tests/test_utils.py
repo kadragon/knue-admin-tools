@@ -823,3 +823,18 @@ def test_day_first_access_dates_use_one_order_for_the_column(tmp_path):
         datetime(2026, 12, 25, 10),
         datetime(2026, 12, 5, 10),
     ]
+
+
+@pytest.mark.parametrize("blank", [None, " "])
+def test_mixed_access_time_precision_with_blank_rows(tmp_path, blank):
+    times = ["2026-12-01 10:00:00", blank, "2026-12-01 10:01"]
+    pd.DataFrame({"교번": ["A", "B", "C"], "일시": times}).to_excel(
+        tmp_path / "times.xlsx", index=False
+    )
+
+    rows = utils._merge_and_preprocess_files(["times.xlsx"], str(tmp_path))
+
+    assert rows[cfg.COL_ACCESS_TIME].dropna().tolist() == [
+        datetime(2026, 12, 1, 10),
+        datetime(2026, 12, 1, 10, 1),
+    ]
