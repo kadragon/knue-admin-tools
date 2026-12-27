@@ -775,3 +775,24 @@ def test_empty_export_and_blank_cell_do_not_hide_a_header(tmp_path, sample_login
 
     assert result.not_run == []
     assert len(result.outcomes) == 3
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        ["20261224140000", "20261225150005"],
+        [20261224140000, 20261225150005],
+        ["2026-12-24 14:00", "2026-12-25 15:00:05"],
+    ],
+)
+def test_access_times_keep_calendar_dates_and_precision(tmp_path, times):
+    pd.DataFrame({"교번": ["A", "B"], "접근일시": times}).to_excel(
+        tmp_path / "times.xlsx", index=False
+    )
+
+    rows = utils._merge_and_preprocess_files(["times.xlsx"], str(tmp_path))
+
+    assert rows[cfg.COL_ACCESS_TIME].tolist() == [
+        datetime(2026, 12, 24, 14),
+        datetime(2026, 12, 25, 15, 0, 5),
+    ]

@@ -288,8 +288,11 @@ def _merge_and_preprocess_files(
 ) -> pd.DataFrame:
     """Reads the list of Excel files, merges them into a single DataFrame,
     and preprocesses it."""
-    # Numeric inference loses leading zeros in IDs.
+    # Numeric inference drops leading zeros in IDs and turns compact dates
+    # into integers that to_datetime would interpret as Unix nanoseconds.
     text_columns = (
+        cfg.COL_ACCESS_TIME,
+        *cfg.COLUMN_ALIASES[cfg.COL_ACCESS_TIME],
         cfg.COL_EMPLOYEE_ID,
         *cfg.COLUMN_ALIASES[cfg.COL_EMPLOYEE_ID],
         cfg.COL_REGISTRANT_ID,
@@ -331,7 +334,7 @@ def _merge_and_preprocess_files(
     if cfg.COL_ACCESS_TIME in merged_df.columns:
         try:
             merged_df[cfg.COL_ACCESS_TIME] = pd.to_datetime(
-                merged_df[cfg.COL_ACCESS_TIME]
+                merged_df[cfg.COL_ACCESS_TIME], format="mixed"
             )
         except Exception as e:
             raise ValueError(
