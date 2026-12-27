@@ -275,9 +275,9 @@ def _standardize_headers(df: pd.DataFrame, id_column: str) -> pd.DataFrame:
     return df
 
 
-def _encode_reason(value: object) -> bytes | None:
+def _encode_text(value: object) -> bytes | None:
     # Pandas applies its missing-text list even after a str converter. Bytes
-    # protect literal reasons such as "N/A" without changing other columns.
+    # protect literal IDs and reasons such as "NA" without changing other columns.
     if pd.isna(value) or value == "":
         return None
     return str(value).encode("utf-8")
@@ -290,14 +290,13 @@ def _merge_and_preprocess_files(
     and preprocesses it."""
     # Numeric inference drops leading zeros in IDs and turns compact dates
     # into integers that to_datetime would interpret as Unix nanoseconds.
-    text_columns = (
-        cfg.COL_ACCESS_TIME,
-        *cfg.COLUMN_ALIASES[cfg.COL_ACCESS_TIME],
+    time_columns = (cfg.COL_ACCESS_TIME, *cfg.COLUMN_ALIASES[cfg.COL_ACCESS_TIME])
+    literal_columns = (
+        cfg.COL_DOWNLOAD_REASON,
         cfg.COL_EMPLOYEE_ID,
         *cfg.COLUMN_ALIASES[cfg.COL_EMPLOYEE_ID],
         cfg.COL_REGISTRANT_ID,
     )
-    dtypes = dict.fromkeys(text_columns, str)
     all_dfs = []
     for file_name in excel_files:
         file_path = os.path.join(download_dir, file_name)
@@ -305,15 +304,19 @@ def _merge_and_preprocess_files(
             engine: Literal["calamine", "xlrd"] = (
                 "calamine" if file_path.lower().endswith(".xlsx") else "xlrd"
             )
-            reason_col = cfg.COL_DOWNLOAD_REASON
             df = pd.read_excel(
                 file_path,
                 engine=engine,
-                dtype=dtypes,
-                converters={reason_col: _encode_reason},
+                dtype=dict.fromkeys(time_columns, str),
+                converters=dict.fromkeys(literal_columns, _encode_text),
             )
-            if reason_col in df.columns:
-                df[reason_col] = df[reason_col].str.decode("utf-8")
+            for col in literal_columns:
+                if col in df.columns:
+                    df[col] = df[col].map(
+                        lambda value: (
+                            value.decode("utf-8") if isinstance(value, bytes) else value
+                        )
+                    )
             all_dfs.append(df)
         except Exception as e:
             reason = _failure_reason(e)

@@ -796,3 +796,16 @@ def test_access_times_keep_calendar_dates_and_precision(tmp_path, times):
         datetime(2026, 12, 24, 14),
         datetime(2026, 12, 25, 15, 0, 5),
     ]
+
+
+@pytest.mark.parametrize("column", ["교직원ID", "교번", "신분번호", "등록자신분번호"])
+def test_literal_ids_are_not_missing_values(tmp_path, column):
+    pd.DataFrame({column: ["NA", "NULL", None], "row": [1, 2, 3]}).to_excel(
+        tmp_path / "ids.xlsx", index=False
+    )
+    key = column if column == cfg.COL_REGISTRANT_ID else cfg.COL_EMPLOYEE_ID
+
+    rows = utils._merge_and_preprocess_files(["ids.xlsx"], str(tmp_path), key)
+
+    assert rows[key].dropna().tolist() == ["NA", "NULL"]
+    assert pd.isna(rows[key].iloc[2])
