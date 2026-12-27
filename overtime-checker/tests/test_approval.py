@@ -74,3 +74,22 @@ def test_failed_review_never_publishes_unfiltered_rows(tmp_path, monkeypatch):
 
     assert review.read_bytes() == b"previous review"
     assert set(tmp_path.iterdir()) == {source, review}
+
+
+@pytest.mark.parametrize("linked_review", [False, True])
+def test_review_cannot_overwrite_approval_source(tmp_path, linked_review):
+    from shutil import SameFileError
+
+    source = tmp_path / ("초과근무내역(202611).xlsx" if linked_review else "approval.xlsx")
+    book = Workbook()
+    book.active.append(["ID", "매식비", None, None, None, "성명", None, "일자"])
+    book.active.append([1, "X", None, None, None, "A", None, datetime(2026, 11, 1)])
+    book.save(source)
+    original = source.read_bytes()
+    if linked_review:
+        (tmp_path / "매식비(202611).xlsx").symlink_to(source.name)
+
+    with pytest.raises(SameFileError):
+        process_overtime_approval(str(source))
+
+    assert source.read_bytes() == original
