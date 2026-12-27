@@ -31,6 +31,14 @@ class TestGetPrevMonthYyyymm:
 
 
 class TestMakeSaveDir:
+    def test_overlapping_first_runs_reserve_distinct_directories(self, tmp_path):
+        first = utils.make_save_dir(str(tmp_path), "202603")
+        # The second run starts before the first has published a workbook.
+        second = utils.make_save_dir(str(tmp_path), "202603")
+
+        assert first == str(tmp_path / "202603")
+        assert second == os.path.join(first, "run-002")
+
     def test_reruns_never_reuse_an_existing_directory(self, tmp_path):
         month = tmp_path / "202603"
         month.mkdir()

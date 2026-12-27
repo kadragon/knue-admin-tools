@@ -11,6 +11,7 @@ import tempfile
 import unicodedata
 import zipfile
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -146,7 +147,10 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
         name.lower().endswith((".xlsx", ".zip", ".hwpx")) or name.startswith("run-")
         for name in os.listdir(month_dir)
     ):
-        return month_dir
+        # Claim the first run before any workbook exists, just as mkdir does
+        # for subsequent runs. A concurrent inspection must use a subfolder.
+        with suppress(FileExistsError), open(os.path.join(month_dir, ".run-001"), "x"):
+            return month_dir
     index = 2
     while True:
         run_dir = os.path.join(month_dir, f"run-{index:03d}")
