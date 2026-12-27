@@ -285,3 +285,19 @@ def test_newer_directory_named_like_a_download_is_ignored(folders):
     (download / f"초과근무월집계_{month}b.xls").mkdir()
 
     assert _processed(download, work) == "a.xls"
+
+
+def test_bracketed_folder_names_survive_confirmation_and_completion(monkeypatch, capsys):
+    inputs = {
+        app.DOWNLOAD_DIR_KEY: "[new]downloads",
+        app.WORK_DIR_KEY: "[archive]results",
+        app.OFFICIAL_DATA_NAMES_STR_KEY: "",
+    }
+    monkeypatch.setattr(app, "cli_main", lambda **kwargs: None)
+
+    app.show_config_summary(inputs)
+    app.run_processing(inputs)
+
+    out = capsys.readouterr().out
+    assert "[new]downloads" in out
+    assert out.count("[archive]results") == 2
