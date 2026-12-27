@@ -35,3 +35,20 @@ def test_saved_settings_replace_only_their_own_defaults(tmp_path, offered):
     path.write_text(json.dumps({"WORK_DIR": "/work", "MEAL_FEE": "7000"}))
 
     assert offered(path) == {**DEFAULTS, "WORK_DIR": "/work"}
+
+
+def test_failed_save_keeps_last_settings(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    original = DEFAULTS | {"WORK_DIR": "/previous"}
+    app.save_config(original, str(path))
+
+    def interrupted_dump(config, stream, **kwargs):
+        stream.write("{")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(json, "dump", interrupted_dump)
+    with pytest.raises(OSError, match="disk full"):
+        app.save_config(DEFAULTS, str(path))
+
+    assert load_config(str(path)) == original
+    assert list(tmp_path.iterdir()) == [path]

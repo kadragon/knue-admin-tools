@@ -2,6 +2,8 @@ import os
 import json
 from typing import Any, Dict
 
+from utils.file_utils import staged_output
+
 # Configuration keys as constants to prevent typos
 DOWNLOAD_DIR_KEY = "DOWNLOAD_DIR"
 WORK_DIR_KEY = "WORK_DIR"
@@ -30,5 +32,5 @@ def load_config(path: str = CONFIG_FILE) -> Dict[str, Any]:
 
 def save_config(config: Dict[str, Any], path: str = CONFIG_FILE) -> None:
     """Save configuration to json file."""
-    with open(path, "w", encoding="utf-8") as f:
+    with staged_output(path) as temporary, open(temporary, "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=4)
