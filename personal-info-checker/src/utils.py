@@ -16,6 +16,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import Literal
 
 import holidays
@@ -164,14 +165,18 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
     if not os.path.exists(month_dir):
         os.makedirs(month_dir, exist_ok=True)
         print(f"폴더 생성: {month_dir}")
-    if not any(
-        name.lower().endswith((".xlsx", ".zip", ".hwpx")) or name.startswith("run-")
-        for name in os.listdir(month_dir)
-    ):
-        # Claim the first run before any workbook exists, just as mkdir does
-        # for subsequent runs. A concurrent inspection must use a subfolder.
-        with suppress(FileExistsError), open(os.path.join(month_dir, ".run-001"), "x"):
-            return month_dir
+    if not any(name.startswith("run-") for name in os.listdir(month_dir)):
+        # Reserve the first run before checking for existing reports. A previous
+        # owner may have published them just before releasing the reservation.
+        marker = Path(month_dir, ".run-001")
+        with suppress(FileExistsError):
+            marker.touch(exist_ok=False)
+            if not any(
+                name.lower().endswith((".xlsx", ".zip", ".hwpx"))
+                for name in os.listdir(month_dir)
+            ):
+                return month_dir
+            marker.unlink()
     index = 2
     while True:
         run_dir = os.path.join(month_dir, f"run-{index:03d}")
@@ -180,6 +185,11 @@ def make_save_dir(base_save_dir: str, prev_month: str) -> str:
             return run_dir
         except FileExistsError:
             index += 1
+
+
+def release_save_dir(save_dir: str) -> None:
+    """Release the first run's reservation, including after an empty inspection."""
+    Path(save_dir, ".run-001").unlink(missing_ok=True)
 
 
 def _unique_sheet_name(name: str, used: set[str]) -> str:

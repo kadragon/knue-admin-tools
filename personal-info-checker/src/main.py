@@ -38,6 +38,7 @@ from .utils import (
     inspection_clock,
     inspection_today,
     make_save_dir,
+    release_save_dir,
     zip_files_by_prefix,
 )
 
@@ -182,7 +183,11 @@ def main() -> None:
 
     prev_month_str = get_prev_month_yyyymm()
     reports_save_dir = make_save_dir(base_save_dir, prev_month_str)
-    _run_inspection(download_dir, reports_save_dir, prev_month_str)
+    try:
+        _run_inspection(download_dir, reports_save_dir, prev_month_str)
+    finally:
+        if reports_save_dir == os.path.join(base_save_dir, prev_month_str):
+            release_save_dir(reports_save_dir)
 
 
 if __name__ == "__main__":

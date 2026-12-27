@@ -568,3 +568,20 @@ def test_summary_without_template(tmp_path, mocker, capsys):
     main._run_inspection(str(tmp_path), str(tmp_path), "202603")
 
     assert "모든 작업이 완료되었습니다" in capsys.readouterr().out
+
+
+def test_empty_run_releases_month_folder_for_first_report(
+    tmp_path, monkeypatch, sample_login_df
+):
+    output = tmp_path / "reports"
+    monkeypatch.setenv("DOWNLOAD_DIR", str(tmp_path))
+    monkeypatch.setenv("SAVE_DIR", str(output))
+
+    main.main()
+    (month,) = output.iterdir()
+    source = tmp_path / f"{cfg.LOGIN_LOG_FILE_PREFIX}{datetime.today():%Y%m}.xlsx"
+    sample_login_df.to_excel(source, index=False)
+    main.main()
+
+    assert (month / f"{cfg.LOGIN_CHECK_REPORT_BASE}_{month.name}.xlsx").is_file()
+    assert not (month / "run-002").exists()
