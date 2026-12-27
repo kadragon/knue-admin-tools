@@ -210,6 +210,94 @@ def test_output_directory_is_preserved(tmp_path, monkeypatch, folder):
 
     converted = convert_xls_to_xlsx(str(source))
     assert Path(converted) == source.with_suffix(".xlsx")
-    review = create_meal_expense_file(converted)
-    assert Path(review) == parent / "매식비(202611).xlsx"
-    assert Path(review).read_bytes() == Path(converted).read_bytes()
+    review = parent / "매식비(202611).xlsx"
+    with create_meal_expense_file(converted) as temporary:
+        assert Path(temporary).read_bytes() == Path(converted).read_bytes()
+        assert not review.exists()
+    assert review.read_bytes() == Path(converted).read_bytes()
+
+
+def test_interrupted_copy_keeps_previous_download(folders, monkeypatch):
+    download, work = folders
+    _download(download, "a.xls", 1000)
+    copy = Path(find_target_excel_file("초과근무월집계", str(download), str(work)))
+
+    def fail_copy(source, destination):
+        Path(destination).write_bytes(b"partial")
+        raise OSError("disk full")
+
+    monkeypatch.setattr("shutil.copyfile", fail_copy)
+    with pytest.raises(OSError, match="disk full"):
+        find_target_excel_file("초과근무월집계", str(download), str(work))
+
+    assert copy.read_text() == "a.xls"
+    assert list(copy.parent.iterdir()) == [copy]
+
+
+def test_failed_conversion_keeps_previous_workbook(tmp_path, monkeypatch):
+    converted = tmp_path / "copy.xlsx"
+    converted.write_bytes(b"previous workbook")
+    monkeypatch.setattr(pd, "read_excel", lambda *a, **kw: pd.DataFrame({"ID": [1]}))
+
+    def fail_write(frame, writer, **kwargs):
+        writer.book.create_sheet()
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pd.DataFrame, "to_excel", fail_write)
+    with pytest.raises(OSError, match="disk full"):
+        convert_xls_to_xlsx(str(tmp_path / "copy.xls"))
+
+    assert converted.read_bytes() == b"previous workbook"
+    assert list(tmp_path.iterdir()) == [converted]
+
+
+def test_run_uses_one_month_across_midnight(folders, monkeypatch, capsys):
+    from datetime import date, timedelta
+    from unittest.mock import patch
+
+    from main import main
+
+    download, work = folders
+    (download / "초과근무승인(서무용)_202612.xls").touch()
+    (download / "초과근무월집계_202612.xls").touch()
+    (download / "초과근무월집계_202701.xls").touch()
+
+    def read_export(path, **kwargs):
+        if "초과근무내역" in Path(path).name:
+            return pd.DataFrame({"성명": ["A"], "일자": [datetime(2026, 11, 1)], "매식비": [""]})
+        hours = 34 if Path(path).parent.name == "202611" else 12
+        return pd.DataFrame({"성명": ["", "A"], "초과근무인정시간": ["", hours], "출근근무일수": ["", 20]})
+
+    monkeypatch.setattr(pd, "read_excel", read_export)
+    with patch("utils.date_utils.datetime") as clock:
+        clock.timedelta = timedelta
+        clock.date.today.side_effect = [date(2026, 12, 31), date(2027, 1, 1)]
+        main(str(download), str(work), "A")
+
+    assert "A | 34 | 20 |  1" in capsys.readouterr().out
+    assert not (work / "202612").exists()
+
+
+def test_newer_directory_named_like_a_download_is_ignored(folders):
+    download, work = folders
+    _download(download, "a.xls", 1000)
+    month, _ = get_current_and_previous_month()
+    (download / f"초과근무월집계_{month}b.xls").mkdir()
+
+    assert _processed(download, work) == "a.xls"
+
+
+def test_bracketed_folder_names_survive_confirmation_and_completion(monkeypatch, capsys):
+    inputs = {
+        app.DOWNLOAD_DIR_KEY: "[new]downloads",
+        app.WORK_DIR_KEY: "[archive]results",
+        app.OFFICIAL_DATA_NAMES_STR_KEY: "",
+    }
+    monkeypatch.setattr(app, "cli_main", lambda **kwargs: None)
+
+    app.show_config_summary(inputs)
+    app.run_processing(inputs)
+
+    out = capsys.readouterr().out
+    assert "[new]downloads" in out
+    assert out.count("[archive]results") == 2

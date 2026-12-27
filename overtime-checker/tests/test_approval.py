@@ -36,3 +36,40 @@ def test_review_and_counts(tmp_path, capsys, header):
         "✓ 초과근무 조교 / 사전보고 등 검토 완료",
         "✓ 초과근무 월집계 파일 생성 완료",
     ]
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_counts_follow_approval_headers(tmp_path, caplog, compact):
+    source = tmp_path / "초과근무내역(202611).xlsx"
+    book = Workbook()
+    headers = ["성명", "매식비", "일자"]
+    row = ["A", None, datetime(2026, 11, 1)]
+    if not compact:
+        headers += ["ID", "기타", "부서", "코드", "구분"]
+        row += [1, None, "B", None, "C"]
+    book.active.append(headers)
+    book.active.append(row)
+    book.save(source)
+
+    assert process_overtime_approval(str(source)) == {"A": 1}
+    assert not caplog.records
+
+
+def test_failed_review_never_publishes_unfiltered_rows(tmp_path, monkeypatch):
+    source = tmp_path / "초과근무내역(202611).xlsx"
+    review = tmp_path / "매식비(202611).xlsx"
+    book = Workbook()
+    book.active.append(["성명", "매식비", "일자"])
+    book.active.append(["A", "X", datetime(2026, 11, 1)])
+    book.save(source)
+    review.write_bytes(b"previous review")
+
+    def fail_save(self, path):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Workbook, "save", fail_save)
+    with pytest.raises(OSError, match="disk full"):
+        process_overtime_approval(str(source))
+
+    assert review.read_bytes() == b"previous review"
+    assert set(tmp_path.iterdir()) == {source, review}

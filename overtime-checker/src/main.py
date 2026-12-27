@@ -1,3 +1,4 @@
+from utils.date_utils import get_current_and_previous_month
 from utils.overtime_utils import process_overtime_approval, officialDataMaker
 from utils.file_utils import (
     find_target_excel_file,
@@ -11,8 +12,10 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 console = get_console()
 
 
-def find_and_convert_excel(keyword: str, download_dir: str, work_dir: str) -> str:
-    original = find_target_excel_file(keyword, download_dir, work_dir)
+def find_and_convert_excel(
+    keyword: str, download_dir: str, work_dir: str, months: tuple[str, str]
+) -> str:
+    original = find_target_excel_file(keyword, download_dir, work_dir, months)
     console.print(f"[green]✓[/green] {keyword} 파일 찾기 완료")
 
     converted = convert_xls_to_xlsx(original)
@@ -33,6 +36,7 @@ def main(
 ) -> None:
     console.print("\n[bold cyan]📋 초과근무승인 파일 처리를 시작합니다.[/bold cyan]\n")
 
+    months = get_current_and_previous_month()
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -41,7 +45,7 @@ def main(
     ) as progress:
         # 1. 초과근무승인 파일 찾기 → 변환
         task = progress.add_task("[cyan]1/4 초과근무승인 파일 처리 중...", total=None)
-        approval_xlsx = find_and_convert_excel("초과근무승인", download_dir, work_dir)
+        approval_xlsx = find_and_convert_excel("초과근무승인", download_dir, work_dir, months)
         progress.remove_task(task)
 
         # 2. 초과근무 승인 파일 처리 (검토 → 월집계)
@@ -51,7 +55,7 @@ def main(
 
         # 3. 초과근무월집계 파일 찾기 → 변환
         task = progress.add_task("[cyan]3/4 초과근무월집계 파일 처리 중...", total=None)
-        monthly_xlsx = find_and_convert_excel("초과근무월집계", download_dir, work_dir)
+        monthly_xlsx = find_and_convert_excel("초과근무월집계", download_dir, work_dir, months)
         progress.remove_task(task)
 
         # 4. 공문 데이터 생성

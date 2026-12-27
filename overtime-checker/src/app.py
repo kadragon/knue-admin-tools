@@ -8,6 +8,7 @@ from importlib.metadata import version
 from typing import Dict, Any
 
 from rich.console import Console
+from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.panel import Panel
 from rich.table import Table
@@ -73,7 +74,7 @@ def validate_inputs(inputs: Dict[str, str]) -> bool:
         return False
 
     if not os.path.exists(inputs[DOWNLOAD_DIR_KEY]):
-        console.print(f"\n[bold red]❌ 오류:[/bold red] 다운로드 폴더가 존재하지 않습니다: {inputs[DOWNLOAD_DIR_KEY]}")
+        console.print(f"\n[bold red]❌ 오류:[/bold red] 다운로드 폴더가 존재하지 않습니다: {escape(inputs[DOWNLOAD_DIR_KEY])}")
         return False
 
     for key, label in ((DOWNLOAD_DIR_KEY, "다운로드 폴더"), (WORK_DIR_KEY, "작업 폴더")):
@@ -85,9 +86,9 @@ def validate_inputs(inputs: Dict[str, str]) -> bool:
     if not os.path.exists(inputs[WORK_DIR_KEY]):
         try:
             os.makedirs(inputs[WORK_DIR_KEY], exist_ok=True)
-            console.print(f"[green]✓[/green] 작업 폴더 생성: {inputs[WORK_DIR_KEY]}")
+            console.print(f"[green]✓[/green] 작업 폴더 생성: {escape(inputs[WORK_DIR_KEY])}")
         except Exception as e:
-            console.print(f"\n[bold red]❌ 오류:[/bold red] 작업 폴더 생성 실패: {e}")
+            console.print(f"\n[bold red]❌ 오류:[/bold red] 작업 폴더 생성 실패: {escape(str(e))}")
             return False
 
     return True
@@ -99,9 +100,9 @@ def show_config_summary(inputs: Dict[str, str]) -> None:
     table.add_column("항목", style="cyan", width=20)
     table.add_column("값", style="white")
 
-    table.add_row("📁 다운로드 폴더", inputs[DOWNLOAD_DIR_KEY])
-    table.add_row("💾 작업 폴더", inputs[WORK_DIR_KEY])
-    table.add_row("👤 대상자 이름", inputs[OFFICIAL_DATA_NAMES_STR_KEY] or "[dim]없음[/dim]")
+    table.add_row("📁 다운로드 폴더", escape(inputs[DOWNLOAD_DIR_KEY]))
+    table.add_row("💾 작업 폴더", escape(inputs[WORK_DIR_KEY]))
+    table.add_row("👤 대상자 이름", escape(inputs[OFFICIAL_DATA_NAMES_STR_KEY]) or "[dim]없음[/dim]")
 
     console.print()
     console.print(table)
@@ -134,7 +135,7 @@ def run_processing(inputs: Dict[str, str]) -> None:
         console.print()
         console.print(Panel.fit(
             "[bold green]✅ 처리가 완료되었습니다![/bold green]\n\n"
-            f"📂 결과 폴더: [cyan]{inputs[WORK_DIR_KEY]}[/cyan]",
+            f"📂 결과 폴더: [cyan]{escape(inputs[WORK_DIR_KEY])}[/cyan]",
             border_style="green",
             title="완료"
         ))
@@ -143,7 +144,7 @@ def run_processing(inputs: Dict[str, str]) -> None:
         console.print()
         console.print(Panel.fit(
             f"[bold red]❌ 오류 발생[/bold red]\n\n"
-            f"[yellow]{error_text(e)}[/yellow]",
+            f"[yellow]{escape(error_text(e))}[/yellow]",
             border_style="red",
             title="오류"
         ))
@@ -192,7 +193,7 @@ def main() -> None:
         console.print("\n\n[yellow]사용자에 의해 중단되었습니다.[/yellow]")
         sys.exit(130)
     except Exception as e:
-        console.print(f"\n[bold red]예상치 못한 오류가 발생했습니다:[/bold red] {error_text(e)}")
+        console.print(f"\n[bold red]예상치 못한 오류가 발생했습니다:[/bold red] {escape(error_text(e))}")
         sys.exit(1)
 
 

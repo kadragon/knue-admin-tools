@@ -17,36 +17,42 @@ console = get_console()
 
 def process_overtime_approval(overtime_xlsx: str) -> Dict[str, int]:
     """Filter the review copy and count the same rows for the official report."""
-    review_file = create_meal_expense_file(overtime_xlsx)
-    console.print("[green]✓[/green] 초과근무 검토 완료")
+    with create_meal_expense_file(overtime_xlsx) as review_file:
+        console.print("[green]✓[/green] 초과근무 검토 완료")
 
-    book = openpyxl.load_workbook(review_file)
-    sheet = book[book.sheetnames[0]]
-    meal_column = next((cell.column for cell in sheet[1] if cell.value == "매식비"), None)
-    if meal_column is None:
-        print("❌ '매식비'라는 헤더가 없습니다.")
-    else:
-        for row in range(sheet.max_row, 1, -1):
-            if sheet.cell(row, meal_column).value == "X":
-                sheet.delete_rows(row)
-        book.save(review_file)
-    console.print("[green]✓[/green] 초과근무 조교 / 사전보고 등 검토 완료")
+        book = openpyxl.load_workbook(review_file)
+        sheet = book[book.sheetnames[0]]
+        meal_column = next((cell.column for cell in sheet[1] if cell.value == "매식비"), None)
+        if meal_column is None:
+            print("❌ '매식비'라는 헤더가 없습니다.")
+        else:
+            for row in range(sheet.max_row, 1, -1):
+                if sheet.cell(row, meal_column).value == "X":
+                    sheet.delete_rows(row)
+            book.save(review_file)
+        console.print("[green]✓[/green] 초과근무 조교 / 사전보고 등 검토 완료")
 
-    counts = _count_by_name(sheet)
+        counts = _count_by_name(sheet)
     console.print("[green]✓[/green] 초과근무 월집계 파일 생성 완료")
     return counts
 
 
 def _count_by_name(sheet) -> Dict[str, int]:
+    # Retain the positional F/H defaults for exports without these labels.
+    columns = {cell.value: cell.column - 1 for cell in sheet[1]}
+    name_index = columns.get("성명", 5)
+    date_index = columns.get("일자", 7)
+    if name_index >= sheet.max_column:
+        raise ValueError("초과근무승인 파일에서 성명 열을 찾을 수 없습니다.")
     counts: Dict[str, int] = {}
     for number, row in enumerate(sheet.iter_rows(min_row=2, values_only=True), start=2):
-        value = row[7]
+        value = row[date_index] if date_index < len(row) else None
         if not isinstance(value, datetime.datetime):
             logging.warning(
                 f"[overtimeCnt] 매식비 파일 행 {number}: 잘못된 날짜 데이터 (타입: {type(value)})"
             )
 
-        value = row[5]
+        value = row[name_index]
         if isinstance(value, str):
             counts[value] = counts.get(value, 0) + 1
         else:
