@@ -108,8 +108,13 @@ def bench_write(df: pd.DataFrame, tmp: str, store: dict[str, float]) -> None:
 
     # Proposed: single-pass xlsxwriter with vectorized column widths.
     path2 = os.path.join(tmp, "write_probe_xlsx.xlsx")
-    with timed("PROPOSED single-pass xlsxwriter", store):
-        _write_xlsxwriter_styled(df, path2)
+    try:
+        with timed("PROPOSED single-pass xlsxwriter", store):
+            _write_xlsxwriter_styled(df, path2)
+    except ModuleNotFoundError as exc:
+        if exc.name != "xlsxwriter":
+            raise
+        print("  xlsxwriter comparison skipped (optional package not installed)")
 
 
 def _write_xlsxwriter_styled(df: pd.DataFrame, path: str) -> None:
