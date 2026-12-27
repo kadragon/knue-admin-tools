@@ -101,9 +101,19 @@ class TestCheckDownloadSayu:
         assert len(result) == 1
         assert result.iloc[0]["교직원ID"] == "emp1"
 
-    def test_check_download_sayu_catches_latin_gibberish(self, sample_download_df):
+    @pytest.mark.parametrize(
+        "reason",
+        [
+            "rodsldfwifdk vjnklavjvecss",
+            "abcdfgei",  # Five consecutive consonants, three vowels.
+            "bcdfaghj",  # One vowel in eight letters, no five-consonant run.
+        ],
+    )
+    def test_check_download_sayu_catches_latin_gibberish(
+        self, sample_download_df, reason
+    ):
         df = sample_download_df.copy()
-        df.loc[0, "다운로드사유"] = "rodsldfwifdk vjnklavjvecss"  # latin mashing
+        df.loc[0, "다운로드사유"] = reason
         df.loc[1, "다운로드사유"] = "연구 목적으로 필요합니다"  # valid
 
         result = drc._check_download_sayu(df)
@@ -301,6 +311,7 @@ class TestRunCheck:
         ("access_time", "expected"),
         [
             (datetime(2023, 9, 1, 9, 58), "[5분이내] 인사조회"),
+            (datetime(2023, 9, 1, 10, 0), "[5분이내] 인사조회"),
             (datetime(2023, 9, 1, 10, 2), ""),
         ],
     )
