@@ -249,3 +249,30 @@ def test_failed_conversion_keeps_previous_workbook(tmp_path, monkeypatch):
 
     assert converted.read_bytes() == b"previous workbook"
     assert list(tmp_path.iterdir()) == [converted]
+
+
+def test_run_uses_one_month_across_midnight(folders, monkeypatch, capsys):
+    from datetime import date, timedelta
+    from unittest.mock import patch
+
+    from main import main
+
+    download, work = folders
+    (download / "초과근무승인(서무용)_202612.xls").touch()
+    (download / "초과근무월집계_202612.xls").touch()
+    (download / "초과근무월집계_202701.xls").touch()
+
+    def read_export(path, **kwargs):
+        if "초과근무내역" in Path(path).name:
+            return pd.DataFrame({"성명": ["A"], "일자": [datetime(2026, 11, 1)], "매식비": [""]})
+        hours = 34 if Path(path).parent.name == "202611" else 12
+        return pd.DataFrame({"성명": ["", "A"], "초과근무인정시간": ["", hours], "출근근무일수": ["", 20]})
+
+    monkeypatch.setattr(pd, "read_excel", read_export)
+    with patch("utils.date_utils.datetime") as clock:
+        clock.timedelta = timedelta
+        clock.date.today.side_effect = [date(2026, 12, 31), date(2027, 1, 1)]
+        main(str(download), str(work), "A")
+
+    assert "A | 34 | 20 |  1" in capsys.readouterr().out
+    assert not (work / "202612").exists()

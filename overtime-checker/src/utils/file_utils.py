@@ -39,7 +39,9 @@ def staged_output(path: str) -> Iterator[str]:
         os.replace(temporary, path)
 
 
-def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> str:
+def find_target_excel_file(
+    file_type: str, download_dir: str, work_dir: str, months: tuple[str, str] | None = None
+) -> str:
     """
     Finds and copies a target Excel file (overtime approval or monthly aggregate)
     from the download directory to the working directory for the previous month.
@@ -53,11 +55,12 @@ def find_target_excel_file(file_type: str, download_dir: str, work_dir: str) -> 
         file_type (str): A key of SOURCE_FILES.
         download_dir (str): Directory where downloaded Excel files are located.
         work_dir (str): Directory where processed files will be saved.
+        months: Download and reporting months at the start of the run.
 
     Raises:
         FileNotFoundError: If there is no download of this month.
     """
-    now_month, prev_month = get_current_and_previous_month()
+    now_month, prev_month = months or get_current_and_previous_month()
     file_start, target_filename = SOURCE_FILES[file_type]
     work_dir = os.path.join(work_dir, prev_month)
     os.makedirs(work_dir, exist_ok=True)
