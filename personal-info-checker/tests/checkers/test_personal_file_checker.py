@@ -278,3 +278,11 @@ def test_hr_master_parameter_after_detail_separator(sample_personal_access_df, p
     findings = pfc._filter_by_job_master_exclude_detail_id(rows)
 
     assert findings[cfg.COL_EMPLOYEE_ID].tolist() == ["emp1"]
+
+
+@pytest.mark.parametrize("key", ["prev-sklstfNo", "prev.sklstfNo"])
+def test_hr_master_ignores_other_query_keys(sample_personal_access_df, key):
+    rows = sample_personal_access_df.head(1).copy()
+    rows[cfg.COL_DETAIL_CONTENT] = f"master?{key}=other&sklstfNo=emp1"
+
+    assert pfc._filter_by_job_master_exclude_detail_id(rows).empty
