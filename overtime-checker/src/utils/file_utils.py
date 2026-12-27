@@ -70,6 +70,7 @@ def find_target_excel_file(
         for filename in os.listdir(download_dir)
         if filename.startswith(file_start + now_month)
         and filename.lower().endswith(".xls")
+        and os.path.isfile(os.path.join(download_dir, filename))
     ]
     if downloads:
         save_path = os.path.join(work_dir, f"{target_filename}{prev_month}).xls")

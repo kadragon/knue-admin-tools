@@ -276,3 +276,12 @@ def test_run_uses_one_month_across_midnight(folders, monkeypatch, capsys):
 
     assert "A | 34 | 20 |  1" in capsys.readouterr().out
     assert not (work / "202612").exists()
+
+
+def test_newer_directory_named_like_a_download_is_ignored(folders):
+    download, work = folders
+    _download(download, "a.xls", 1000)
+    month, _ = get_current_and_previous_month()
+    (download / f"초과근무월집계_{month}b.xls").mkdir()
+
+    assert _processed(download, work) == "a.xls"
