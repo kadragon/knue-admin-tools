@@ -21,7 +21,11 @@ from ..display import print_checker_header
 from ..results import CheckerResult
 from ..utils import CheckSpec, load_source, run_pipeline, source_columns
 
-_SKLSTF_PATTERN = re.compile(r"(?<!\w)sklstfNo=([^&]*)")
+# Capture a longer query key at a field boundary. Punctuation after a
+# free-text label (e.g. 조회조건-) can also introduce the actual field.
+_SKLSTF_PATTERN = re.compile(
+    r"(?:(?:^|[?&;])([A-Za-z0-9_.~-]+[.~-]))?(?<!\w)sklstfNo=([^&]*)"
+)
 
 
 def run_check(download_dir: str, save_dir: str, prev_month: str) -> CheckerResult:
@@ -138,10 +142,10 @@ def _filter_by_job_master_exclude_detail_id(df: pd.DataFrame) -> pd.DataFrame:
     def _is_other_access(emp_id: object, detail: object) -> bool:
         # findall instead of search to prevent parameter-pollution bypass
         # (e.g. sklstfNo=attacker&sklstfNo=victim would fool a single-match check)
-        sklstf_nos = _SKLSTF_PATTERN.findall(str(detail))
-        if not sklstf_nos:
-            return False
-        return any(v != "" and str(emp_id) != v for v in sklstf_nos)
+        return any(
+            not prefix and value != "" and value != str(emp_id)
+            for prefix, value in _SKLSTF_PATTERN.findall(str(detail))
+        )
 
     is_other_access = [
         _is_other_access(emp_id, detail)

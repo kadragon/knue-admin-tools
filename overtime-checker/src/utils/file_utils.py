@@ -140,5 +140,9 @@ def create_meal_expense_file(file_path: str) -> Iterator[str]:
     """Publish the review copy only after filtering and counting succeed."""
     folder, filename = os.path.split(file_path)
     review_name = filename.replace(TARGET_OVERTIME_APPROVAL_FILENAME, "매식비(", 1)
-    with staged_output(os.path.join(folder, review_name)) as temporary:
+    review_path = os.path.join(folder, review_name)
+    # The copy goes to a temporary file, so shutil cannot detect this collision.
+    if os.path.exists(review_path) and os.path.samefile(file_path, review_path):
+        raise shutil.SameFileError("매식비 검토 파일과 초과근무 원본이 같은 파일입니다.")
+    with staged_output(review_path) as temporary:
         yield shutil.copy(file_path, temporary)
