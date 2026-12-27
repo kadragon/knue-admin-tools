@@ -811,18 +811,21 @@ def test_literal_ids_are_not_missing_values(tmp_path, column):
     assert pd.isna(rows[key].iloc[2])
 
 
-def test_day_first_access_dates_use_one_order_for_the_column(tmp_path):
+@pytest.mark.parametrize("ascending", [False, True])
+def test_day_first_access_dates_use_one_order_for_the_column(tmp_path, ascending):
     times = ["25/12/2026 10:00", "05/12/2026 10:00"]
+    if ascending:
+        times.reverse()
     pd.DataFrame({"교번": ["A", "B"], "일시": times}).to_excel(
         tmp_path / "times.xlsx", index=False
     )
 
     rows = utils._merge_and_preprocess_files(["times.xlsx"], str(tmp_path))
 
-    assert rows[cfg.COL_ACCESS_TIME].tolist() == [
-        datetime(2026, 12, 25, 10),
-        datetime(2026, 12, 5, 10),
-    ]
+    expected = [datetime(2026, 12, 25, 10), datetime(2026, 12, 5, 10)]
+    assert rows[cfg.COL_ACCESS_TIME].tolist() == (
+        expected[::-1] if ascending else expected
+    )
 
 
 @pytest.mark.parametrize("blank", [None, " "])

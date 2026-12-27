@@ -376,8 +376,15 @@ def _merge_and_preprocess_files(
             # Parse varying precision per cell only for year-first dates.
             # Otherwise infer one day/month order for the entire column.
             year_first = times.dropna().str.match(r"^\d{4}[-./]?\d").all()
+            # A day above 12 disambiguates earlier rows such as 05/12.
+            day_first = (
+                not year_first
+                and times.str.match(
+                    r"^(?:1[3-9]|2[0-9]|3[01])[-./]\d{1,2}[-./]\d{4}"
+                ).any()
+            )
             merged_df[cfg.COL_ACCESS_TIME] = pd.to_datetime(
-                times, format="mixed" if year_first else None
+                times, format="mixed" if year_first else None, dayfirst=bool(day_first)
             )
         except Exception as e:
             raise ValueError(
