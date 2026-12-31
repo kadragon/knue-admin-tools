@@ -1,13 +1,11 @@
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import List
 
 from utils.date_utils import get_current_and_previous_month
 from utils.overtime_utils import process_overtime_approval, officialDataMaker
 from utils.file_utils import (
     find_target_excel_file,
-    publish_run,
     convert_xls_to_xlsx,
+    staged_run,
 )
 
 from rich import get_console
@@ -30,8 +28,7 @@ def main(
     console.print("\n[bold cyan]📋 초과근무승인 파일 처리를 시작합니다.[/bold cyan]\n")
 
     months = get_current_and_previous_month()
-    Path(work_dir).mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=work_dir, prefix=".overtime-") as staging, Progress(
+    with staged_run(work_dir, months[1]) as (staging, destination), Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
         console=console,
@@ -61,7 +58,7 @@ def main(
         generate_official_data(monthly_xlsx, count_data, names)
         progress.remove_task(task)
 
-        return publish_run(staging, work_dir, months[1])
+    return destination
 
 
 if __name__ == "__main__":

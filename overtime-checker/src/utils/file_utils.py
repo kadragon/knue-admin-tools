@@ -5,7 +5,7 @@ import os
 import shutil
 import stat
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from uuid import uuid4
 
@@ -44,7 +44,8 @@ def staged_output(path: str) -> Iterator[str]:
         temporary.unlink(missing_ok=True)
 
 
-def publish_run(staging: str, work_dir: str, month: str) -> str:
+@contextmanager
+def staged_run(work_dir: str, month: str) -> Iterator[tuple[str, str]]:
     """Publish the complete month in one rename, keeping earlier runs intact."""
     month_dir = Path(work_dir) / month
     destination = month_dir
@@ -52,7 +53,19 @@ def publish_run(staging: str, work_dir: str, month: str) -> str:
     while os.path.lexists(destination):
         destination = month_dir / f"run-{index:03d}"
         index += 1
-    return str((Path(staging) / month).rename(destination))
+
+    # Create a sibling with the destination parent's default permissions.
+    staging = destination.parent / f".overtime-{uuid4().hex}"
+    staging.mkdir(parents=True)
+    try:
+        yield str(staging), str(destination)
+        (staging / month).rename(destination)
+    except BaseException:
+        shutil.rmtree(staging)
+        raise
+    # The reports are already published. Only the empty wrapper remains.
+    with suppress(OSError):
+        staging.rmdir()
 
 
 def find_target_excel_file(

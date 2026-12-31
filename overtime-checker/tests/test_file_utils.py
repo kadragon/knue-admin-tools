@@ -13,6 +13,7 @@ from utils.file_utils import (
     convert_xls_to_xlsx,
     create_meal_expense_file,
     find_target_excel_file,
+    staged_run,
 )
 
 
@@ -320,6 +321,8 @@ def test_bracketed_folder_names_survive_confirmation_and_completion(monkeypatch,
 @pytest.mark.parametrize("damaged", ["approval", "monthly"])
 def test_damaged_retry_preserves_the_entire_previous_run(folders, monkeypatch, capsys, damaged):
     download, work = folders
+    # Keep the full path on one line regardless of pytest's temporary root.
+    monkeypatch.setattr(app, "console", app.Console(width=len(str(work)) + 80))
     current, previous = get_current_and_previous_month()
     sources = {
         "approval": download / f"초과근무승인(서무용)_{current}.xls",
@@ -364,7 +367,30 @@ def test_damaged_retry_preserves_the_entire_previous_run(folders, monkeypatch, c
     sources[damaged].write_text(damaged + "-new")
     app.run_processing(inputs)
     retry = month / "run-002"
-    assert "run-002" in capsys.readouterr().out
+    assert str(retry) in capsys.readouterr().out
     assert {p.name for p in retry.iterdir()} == {p.name for p in original}
     assert {p.read_text() for p in retry.glob("*.xls")} == {"approval-new", "monthly-new"}
     assert all(p.read_bytes() == data for p, data in original.items())
+
+
+def test_published_run_inherits_folder_defaults_and_survives_cleanup_error(tmp_path, monkeypatch):
+    mkdir = os.mkdir
+    modes = {}
+
+    def record_mode(path, mode=0o777, **kwargs):
+        modes[Path(path)] = mode
+        return mkdir(path, mode, **kwargs)
+
+    def deny_empty_cleanup(path):
+        raise PermissionError("busy")
+
+    monkeypatch.setattr(os, "mkdir", record_mode)
+    monkeypatch.setattr(Path, "rmdir", deny_empty_cleanup)
+    with staged_run(str(tmp_path), "202611") as (staging, destination):
+        month = Path(staging) / "202611"
+        month.mkdir()
+        (month / "report.xlsx").write_bytes(b"complete")
+
+    assert modes[Path(staging)] == modes[month] == 0o777
+    assert list(Path(staging).iterdir()) == []
+    assert (Path(destination) / "report.xlsx").read_bytes() == b"complete"
