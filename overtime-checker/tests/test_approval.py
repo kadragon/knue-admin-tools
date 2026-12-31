@@ -42,13 +42,13 @@ def test_review_and_counts(tmp_path, capsys, header):
 def test_counts_follow_approval_headers(tmp_path, caplog, compact):
     source = tmp_path / "초과근무내역(202611).xlsx"
     book = Workbook()
-    headers = ["성명", "매식비", "일자"]
-    row = ["A", None, datetime(2026, 11, 1)]
+    headers = ["성명", "일자", "매식비"]
+    row = ["A", datetime(2026, 11, 1), None]
     if not compact:
         headers += ["ID", "기타", "부서", "코드", "구분"]
         row += [1, None, "B", None, "C"]
     book.active.append(headers)
-    book.active.append(["B", "X", datetime(2026, 11, 1)])
+    book.active.append(["B", datetime(2026, 11, 1), "X"])
     book.active.append(row)
     book.save(source)
 
