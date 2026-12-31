@@ -62,8 +62,8 @@ bash scripts/sweep.sh --quick # lint only
 
 ## Common Failure Modes
 
-The program has no error codes, and its exit status is `0` even when checks were
-skipped (see [conventions.md](conventions.md#exit-status)). Look for these messages in
+Missing directory settings and ZIP or HWPX failures return `1`. Skipped checks
+alone return `0` (see [conventions.md](conventions.md#exit-status)). Look for these messages in
 the console output. The summary lists skipped checks and failed output formats separately.
 
 | Message | Resolution |

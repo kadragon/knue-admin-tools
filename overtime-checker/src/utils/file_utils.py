@@ -44,6 +44,17 @@ def staged_output(path: str) -> Iterator[str]:
         temporary.unlink(missing_ok=True)
 
 
+def publish_run(staging: str, work_dir: str, month: str) -> str:
+    """Publish the complete month in one rename, keeping earlier runs intact."""
+    month_dir = Path(work_dir) / month
+    destination = month_dir
+    index = 2
+    while os.path.lexists(destination):
+        destination = month_dir / f"run-{index:03d}"
+        index += 1
+    return str((Path(staging) / month).rename(destination))
+
+
 def find_target_excel_file(
     file_type: str, download_dir: str, work_dir: str, months: tuple[str, str] | None = None
 ) -> str:
