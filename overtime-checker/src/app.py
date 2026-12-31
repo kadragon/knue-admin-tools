@@ -126,29 +126,29 @@ def run_processing(inputs: Dict[str, str]) -> None:
 
     try:
         # main 함수 호출
-        cli_main(
+        result_dir = cli_main(
             download_dir=inputs[DOWNLOAD_DIR_KEY],
             work_dir=inputs[WORK_DIR_KEY],
             official_data_names_str=inputs[OFFICIAL_DATA_NAMES_STR_KEY]
         )
-
-        console.print()
-        console.print(Panel.fit(
-            "[bold green]✅ 처리가 완료되었습니다![/bold green]\n\n"
-            f"📂 결과 폴더: [cyan]{escape(inputs[WORK_DIR_KEY])}[/cyan]",
-            border_style="green",
-            title="완료"
-        ))
-
     except Exception as e:
         console.print()
         console.print(Panel.fit(
             f"[bold red]❌ 오류 발생[/bold red]\n\n"
-            f"[yellow]{escape(error_text(e))}[/yellow]",
+            f"[yellow]{escape(error_text(e))}[/yellow]\n"
+            "이번 실행의 결과를 저장하지 않았습니다. 기존 파일은 이전 실행 결과입니다.",
             border_style="red",
             title="오류"
         ))
         raise
+
+    console.print()
+    console.print(Panel.fit(
+        "[bold green]✅ 처리가 완료되었습니다![/bold green]\n\n"
+        f"📂 결과 폴더: [cyan]{escape(result_dir)}[/cyan]",
+        border_style="green",
+        title="완료"
+    ))
 
 
 def main() -> None:

@@ -245,7 +245,7 @@ class TestMain:
         monkeypatch.setenv("DOWNLOAD_DIR", "/some/path")
         mock_print_error = mocker.patch("src.main.print_error")
 
-        main.main()
+        assert main.main() == 1
 
         # Verify error was printed
         mock_print_error.assert_called_once()
@@ -259,7 +259,7 @@ class TestMain:
         monkeypatch.delenv("DOWNLOAD_DIR", raising=False)
         mock_print_error = mocker.patch("src.main.print_error")
 
-        main.main()
+        assert main.main() == 1
 
         # Verify error was printed
         mock_print_error.assert_called_once()
@@ -296,7 +296,7 @@ class TestMain:
         mock_print_error = mocker.patch("src.main.print_error")
         mocker.patch("src.main.print_summary")
 
-        main.main()
+        assert main.main() == 1
 
         # Verify error was printed
         mock_print_error.assert_called_once()
@@ -532,7 +532,7 @@ def test_template_lookup_failure_keeps_summary(tmp_path, mocker, capsys):
     mocker.patch("src.main.discover_and_run_checkers", return_value=result)
     mocker.patch("src.main._find_hwpx_template", side_effect=PermissionError("denied"))
 
-    main._run_inspection(str(tmp_path), str(tmp_path), "202603")
+    assert main._run_inspection(str(tmp_path), str(tmp_path), "202603") == 1
 
     output = capsys.readouterr().out
     assert "denied" in output
@@ -543,14 +543,17 @@ def test_template_lookup_failure_keeps_summary(tmp_path, mocker, capsys):
 
 
 @pytest.mark.parametrize("failure", ["ZIP", "HWPX"])
-def test_output_failure_summary(tmp_path, mocker, capsys, failure):
+def test_output_failure_summary(tmp_path, mocker, monkeypatch, capsys, failure):
+    monkeypatch.setenv("DOWNLOAD_DIR", str(tmp_path))
+    monkeypatch.setenv("SAVE_DIR", str(tmp_path / "reports"))
     mocker.patch("src.main.discover_and_run_checkers", return_value=CheckerResult(7))
     (tmp_path / f"{cfg.HWPX_REPORT_BASE}.hwpx").touch()
     if failure == "ZIP":
         mocker.patch("src.main.zip_files_by_prefix", side_effect=OSError("disk full"))
         ledger = mocker.patch("src.main.generate_hwpx_report")
 
-    main._run_inspection(str(tmp_path), str(tmp_path), "202603")
+    assert main.main() == 1
+    assert not list((tmp_path / "reports").glob("*/.run-001"))
 
     output = capsys.readouterr().out
     assert "모든 작업이 완료되었습니다" not in output
@@ -577,11 +580,11 @@ def test_empty_run_releases_month_folder_for_first_report(
     monkeypatch.setenv("DOWNLOAD_DIR", str(tmp_path))
     monkeypatch.setenv("SAVE_DIR", str(output))
 
-    main.main()
+    assert main.main() == 0
     (month,) = output.iterdir()
     source = tmp_path / f"{cfg.LOGIN_LOG_FILE_PREFIX}{datetime.today():%Y%m}.xlsx"
     sample_login_df.to_excel(source, index=False)
-    main.main()
+    assert main.main() == 0
 
     assert (month / f"{cfg.LOGIN_CHECK_REPORT_BASE}_{month.name}.xlsx").is_file()
     assert not (month / "run-002").exists()

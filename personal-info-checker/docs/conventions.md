@@ -29,7 +29,7 @@ Private helpers need one-line docstrings only if the purpose is non-obvious.
 
 ## Error Handling
 
-The program has no error codes. It prints a Korean message through `src/display.py`
+The program prints a Korean message through `src/display.py`
 and goes on with the rest of the inspection where it can.
 
 ### Failure Handling
@@ -46,10 +46,11 @@ Messages and troubleshooting steps are in [runbook.md](runbook.md).
 
 ### Exit Status
 
-- `0`: `main()` returned. This includes a missing environment variable and skipped
-  checks, so read the console output and the summary, not the status.
-- `1`: an exception that `main()` does not catch, with a traceback. For example,
-  the folder under `SAVE_DIR` cannot be created.
+- `0` when all attempted outputs succeed. Skipped checks and an absent optional
+  HWPX template do not change the status.
+- `1` when a required directory setting is missing or ZIP creation, HWPX template
+  lookup or HWPX generation fails. Uncaught exceptions also exit with `1` and
+  print a traceback.
 
 ### Output Channels
 

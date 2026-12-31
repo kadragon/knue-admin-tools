@@ -74,6 +74,10 @@ SAVE_DIR=/path/to/save/reports
 uv run --locked korus-checker
 ```
 
+`DOWNLOAD_DIR` 또는 `SAVE_DIR` 설정이 없거나 ZIP 생성, HWPX 서식 검색 또는 대장 생성에
+실패하면 종료 코드가 `1`입니다. 일부 검사를 건너뛰거나 선택 사항인 HWPX 서식이 없는
+경우에는 다른 오류가 없으면 `0`입니다. 건너뛴 검사는 마지막 요약에서 확인하세요.
+
 아래는 2024년 1월에 내려받은 파일로 2023년 12월 기록을 점검한 출력 예시의 일부입니다.
 
 ```bash

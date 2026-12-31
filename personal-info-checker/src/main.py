@@ -110,7 +110,7 @@ def _find_hwpx_template(download_dir: str) -> str | None:
 
 def _run_inspection(
     download_dir: str, reports_save_dir: str, prev_month_str: str
-) -> None:
+) -> int:
     """
     Runs the inspection workflow: prints info, discovers/runs checkers,
     zips results, and prints summary.
@@ -152,10 +152,11 @@ def _run_inspection(
         print_error(f"HWPX 점검 대장 생성 중 오류 발생: {e}")
 
     print_summary(reports_save_dir, result.record_count, result.not_run, failed_outputs)
+    return 1 if failed_outputs else 0
 
 
 @inspection_clock()
-def main() -> None:
+def main() -> int:
     """
     Main function to execute the data inspection process.
 
@@ -173,22 +174,22 @@ def main() -> None:
             "SAVE_DIR 환경 변수가 설정되지 않았습니다. "
             ".env 파일이나 환경에서 설정해주세요."
         )
-        return
+        return 1
     if not download_dir:
         print_error(
             "DOWNLOAD_DIR 환경 변수가 설정되지 않았습니다. "
             ".env 파일이나 환경에서 설정해주세요."
         )
-        return
+        return 1
 
     prev_month_str = get_prev_month_yyyymm()
     reports_save_dir = make_save_dir(base_save_dir, prev_month_str)
     try:
-        _run_inspection(download_dir, reports_save_dir, prev_month_str)
+        return _run_inspection(download_dir, reports_save_dir, prev_month_str)
     finally:
         if reports_save_dir == os.path.join(base_save_dir, prev_month_str):
             release_save_dir(reports_save_dir)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
