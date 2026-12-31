@@ -247,6 +247,7 @@ version = "0.1.18"
 source = { editable = "." }
 dependencies = [
     { name = "holidays" },
+    { name = "numpy" },
     { name = "openpyxl" },
     { name = "pandas" },
     { name = "python-calamine" },
@@ -275,6 +276,7 @@ requires-dist = [
     { name = "bandit", marker = "extra == 'dev'", specifier = "==1.9.4" },
     { name = "holidays", specifier = "==0.111" },
     { name = "mypy", marker = "extra == 'dev'" },
+    { name = "numpy", specifier = ">=2.3.3" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=3.0.5" },
     { name = "pandas-stubs", marker = "extra == 'dev'", specifier = "==3.1.2.261202" },
